@@ -1,4 +1,4 @@
-import type { Camera, Stroke } from "./types";
+import type { Camera, Point, Stroke } from "./types";
 
 export type Scene = {
   strokes: Stroke[];
@@ -26,4 +26,29 @@ export function markPaperDirty(): void {
 
 export function markWetDirty(): void {
   scene.wetDirty = true;
+}
+
+export function computeBbox(
+  points: readonly Point[],
+  pad: number,
+): [number, number, number, number] {
+  if (points.length === 0) return [0, 0, 0, 0];
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const point of points) {
+    if (point.x < minX) minX = point.x;
+    if (point.y < minY) minY = point.y;
+    if (point.x > maxX) maxX = point.x;
+    if (point.y > maxY) maxY = point.y;
+  }
+  return [minX - pad, minY - pad, maxX + pad, maxY + pad];
+}
+
+export function newStrokeId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `s-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }

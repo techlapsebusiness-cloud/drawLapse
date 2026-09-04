@@ -1,12 +1,15 @@
 import { useEffect, useRef } from "react";
 import { bindInput } from "./engine/input";
 import { startRenderer } from "./engine/render";
+import { Toolbar } from "./ui/Toolbar";
+import { useUI } from "./ui/store";
 import styles from "./App.module.css";
 
 export default function App() {
   const viewportRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLCanvasElement>(null);
   const wetRef = useRef<HTMLCanvasElement>(null);
+  const tool = useUI((s) => s.tool);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -23,9 +26,12 @@ export default function App() {
   }, []);
 
   return (
-    <div ref={viewportRef} className={styles.viewport}>
-      <canvas ref={paperRef} className={styles.layer} />
-      <canvas ref={wetRef} className={styles.layer} />
+    <div className={styles.shell}>
+      <div ref={viewportRef} className={styles.viewport} data-tool={tool}>
+        <canvas ref={paperRef} className={styles.layer} />
+        <canvas ref={wetRef} className={styles.layer} />
+      </div>
+      <Toolbar />
     </div>
   );
 }

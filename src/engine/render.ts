@@ -1,8 +1,20 @@
+import getStroke from "perfect-freehand";
 import { scene } from "./scene";
 import { toWorld } from "./camera";
-import { DPR_MAX, GRID_HIDE_ZOOM, TEST_RECT } from "./types";
+import { DPR_MAX, GRID_HIDE_ZOOM } from "./types";
+import type { Stroke } from "./types";
 
 const GRID_SPACING = 48;
+
+const STROKE_OPTS = {
+  thinning: 0.62,
+  smoothing: 0.42,
+  streamline: 0.28,
+  easing: (t: number) => t,
+  start: { taper: 0, cap: true },
+  end: { taper: 8, cap: true },
+  simulatePressure: false,
+} as const;
 
 let paper: HTMLCanvasElement | null = null;
 let wet: HTMLCanvasElement | null = null;
@@ -50,7 +62,7 @@ export function startRenderer(
       drawPaper();
       scene.paperDirty = false;
     }
-    if (scene.wetDirty) {
+    if (scene.wetDirty || scene.wetStroke) {
       drawWet();
       scene.wetDirty = false;
     }
@@ -105,13 +117,14 @@ function drawPaper(): void {
 
   applyWorldTransform(ctx);
   drawGrid(ctx);
-  drawTestRect(ctx);
+  for (const stroke of scene.strokes) {
+    drawStroke(ctx, stroke);
+  }
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, monospace";
   ctx.fillStyle = "#4a453c";
   ctx.fillText(`${scene.camera.scale.toFixed(2)}×`, 16, 22);
-  ctx.fillText("drag to pan · pinch or ctrl/cmd+scroll to zoom", 16, 40);
 }
 
 function drawWet(): void {
@@ -119,6 +132,10 @@ function drawWet(): void {
   if (!ctx || !wet) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, wet.width, wet.height);
+  const stroke = scene.wetStroke;
+  if (!stroke) return;
+  applyWorldTransform(ctx);
+  drawStroke(ctx, stroke);
 }
 
 function drawGrid(ctx: CanvasRenderingContext2D): void {
@@ -140,25 +157,39 @@ function drawGrid(ctx: CanvasRenderingContext2D): void {
   }
 }
 
-function drawTestRect(ctx: CanvasRenderingContext2D): void {
-  const inv = 1 / scene.camera.scale;
+export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
+  if (stroke.points.length === 0) return;
 
-  ctx.fillStyle = "#2c6e6a";
-  ctx.strokeStyle = "#1a3f3d";
-  ctx.lineWidth = 2 * inv;
-  ctx.fillRect(TEST_RECT.x, TEST_RECT.y, TEST_RECT.w, TEST_RECT.h);
-  ctx.strokeRect(TEST_RECT.x, TEST_RECT.y, TEST_RECT.w, TEST_RECT.h);
+  const outline = getStroke(
+    stroke.points.map((point) => [point.x, point.y, point.p]),
+    { ...STROKE_OPTS, size: stroke.size },
+  );
+  if (outline.length < 2) {
+    const only = stroke.points[0];
+    if (!only) return;
+    ctx.fillStyle = stroke.color;
+    ctx.beginPath();
+    ctx.arc(only.x, only.y, stroke.size / 2, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
 
-  ctx.strokeStyle = "#c0392b";
-  ctx.lineWidth = 1.5 * inv;
+  ctx.fillStyle = stroke.color;
   ctx.beginPath();
-  ctx.moveTo(-18, 0);
-  ctx.lineTo(18, 0);
-  ctx.moveTo(0, -18);
-  ctx.lineTo(0, 18);
-  ctx.stroke();
-
-  ctx.fillStyle = "#f4f1ea";
-  ctx.font = `${16}px ui-sans-serif, system-ui, sans-serif`;
-  ctx.fillText("world origin", 10, -10);
+  const first = outline[0];
+  if (!first) return;
+  ctx.moveTo(first[0], first[1]);
+  for (let i = 1; i < outline.length; i++) {
+    const current = outline[i];
+    const next = outline[(i + 1) % outline.length];
+    if (!current || !next) continue;
+    ctx.quadraticCurveTo(
+      current[0],
+      current[1],
+      (current[0] + next[0]) / 2,
+      (current[1] + next[1]) / 2,
+    );
+  }
+  ctx.closePath();
+  ctx.fill();
 }
