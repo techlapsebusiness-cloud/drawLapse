@@ -1,0 +1,198 @@
+.bar {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: min(96vw, 640px);
+  padding: 5px 6px;
+  background: var(--ui);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.34);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.sheetSelect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 6px;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.seg {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.rule {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+}
+
+.colorHost {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.colorChip {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  cursor: pointer;
+}
+
+.colorChip[aria-expanded="true"],
+.textColor[aria-expanded="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.textColor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 28px;
+  height: 28px;
+  padding: 0 0 3px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.textColor[aria-expanded="true"] {
+  background: var(--pressed);
+  border-color: var(--border);
+}
+
+.textColorLetter {
+  font: 700 13px/1 ui-sans-serif, system-ui, sans-serif;
+}
+
+.textColorBar {
+  display: block;
+  width: 14px;
+  height: 3px;
+  border-radius: 99px;
+}
+
+.colorPop {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 120px;
+  padding: 8px;
+  background: var(--ui);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+
+.swatch {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  cursor: pointer;
+}
+
+.swatch[aria-pressed="true"] {
+  border-color: var(--ink);
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.nibDot {
+  display: block;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.icon {
+  display: block;
+}
+
+.iconBtn,
+.segBtn,
+.action {
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.iconBtn {
+  width: 28px;
+  display: grid;
+  place-items: center;
+}
+
+.segBtn {
+  min-width: 26px;
+  padding: 0 6px;
+  font: 600 11px/1 ui-sans-serif, system-ui, sans-serif;
+}
+
+.action {
+  padding: 0 8px;
+  font: 11px/1 ui-sans-serif, system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+.iconBtn[aria-pressed="true"],
+.segBtn[aria-pressed="true"],
+.action[aria-pressed="true"] {
+  background: var(--pressed);
+  border-color: var(--border);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .textColor:hover,
+  .iconBtn:hover,
+  .segBtn:hover,
+  .action:hover {
+    background: var(--pressed);
+    border-color: var(--border);
+  }
+}
+
+@media (pointer: coarse) {
+  .iconBtn,
+  .segBtn,
+  .action {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

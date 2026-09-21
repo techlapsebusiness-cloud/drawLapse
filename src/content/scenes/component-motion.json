@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "name": "motion",
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "scale": 1
+  },
+  "strokes": [],
+  "shapes": [
+    {
+      "id": "s-server",
+      "kind": "stamp",
+      "stamp": "server",
+      "stampStyle": "arch",
+      "x": 40,
+      "y": 40,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Server",
+      "bbox": [
+        40,
+        40,
+        208,
+        196
+      ]
+    },
+    {
+      "id": "s-queue",
+      "kind": "stamp",
+      "stamp": "queue",
+      "stampStyle": "arch",
+      "x": 280,
+      "y": 40,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Queue",
+      "bbox": [
+        280,
+        40,
+        448,
+        196
+      ]
+    },
+    {
+      "id": "s-cache",
+      "kind": "stamp",
+      "stamp": "cache",
+      "stampStyle": "arch",
+      "x": 520,
+      "y": 40,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Cache",
+      "bbox": [
+        520,
+        40,
+        688,
+        196
+      ]
+    },
+    {
+      "id": "s-postgres",
+      "kind": "stamp",
+      "stamp": "postgres",
+      "stampStyle": "arch",
+      "x": 160,
+      "y": 230,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Database",
+      "bbox": [
+        160,
+        230,
+        328,
+        386
+      ]
+    },
+    {
+      "id": "s-gateway",
+      "kind": "stamp",
+      "stamp": "gateway",
+      "stampStyle": "arch",
+      "x": 400,
+      "y": 230,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Gateway",
+      "bbox": [
+        400,
+        230,
+        568,
+        386
+      ]
+    }
+  ],
+  "connectors": [
+    {
+      "id": "c-gateway-server",
+      "fromId": "s-gateway",
+      "toId": "s-server",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-server-queue",
+      "fromId": "s-server",
+      "toId": "s-queue",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-queue-cache",
+      "fromId": "s-queue",
+      "toId": "s-cache",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-server-postgres",
+      "fromId": "s-server",
+      "toId": "s-postgres",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    }
+  ]
+}

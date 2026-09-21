@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "name": "logos",
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "scale": 1
+  },
+  "strokes": [],
+  "shapes": [
+    {
+      "id": "s-aws",
+      "kind": "stamp",
+      "stamp": "aws",
+      "stampStyle": "arch",
+      "x": 0,
+      "y": 40,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "AWS",
+      "bbox": [
+        0,
+        40,
+        168,
+        196
+      ]
+    },
+    {
+      "id": "s-azure",
+      "kind": "stamp",
+      "stamp": "azure",
+      "stampStyle": "arch",
+      "x": 200,
+      "y": 40,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Azure",
+      "bbox": [
+        200,
+        40,
+        368,
+        196
+      ]
+    },
+    {
+      "id": "s-redis",
+      "kind": "stamp",
+      "stamp": "redis",
+      "stampStyle": "arch",
+      "x": 400,
+      "y": 40,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Redis",
+      "bbox": [
+        400,
+        40,
+        568,
+        196
+      ]
+    },
+    {
+      "id": "s-postgres",
+      "kind": "stamp",
+      "stamp": "postgres",
+      "stampStyle": "arch",
+      "x": 600,
+      "y": 40,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Postgres",
+      "bbox": [
+        600,
+        40,
+        768,
+        196
+      ]
+    },
+    {
+      "id": "s-stripe",
+      "kind": "stamp",
+      "stamp": "stripe",
+      "stampStyle": "arch",
+      "x": 200,
+      "y": 230,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Stripe",
+      "bbox": [
+        200,
+        230,
+        368,
+        386
+      ]
+    },
+    {
+      "id": "s-gcp",
+      "kind": "stamp",
+      "stamp": "gcp",
+      "stampStyle": "arch",
+      "x": 400,
+      "y": 230,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "GCP",
+      "bbox": [
+        400,
+        230,
+        568,
+        386
+      ]
+    }
+  ],
+  "connectors": [
+    {
+      "id": "c-aws-redis",
+      "fromId": "s-aws",
+      "toId": "s-redis",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-azure-postgres",
+      "fromId": "s-azure",
+      "toId": "s-postgres",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-gcp-stripe",
+      "fromId": "s-gcp",
+      "toId": "s-stripe",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    }
+  ]
+}

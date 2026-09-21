@@ -1,0 +1,10 @@
+{
+  "rewrites": [
+    { "source": "/canvas", "destination": "/index.html" },
+    { "source": "/canvas/", "destination": "/index.html" },
+    { "source": "/learn", "destination": "/learn/index.html" },
+    { "source": "/learn/", "destination": "/learn/index.html" },
+    { "source": "/learn/:slug", "destination": "/learn/:slug.html" },
+    { "source": "/", "destination": "/landing.html" }
+  ]
+}

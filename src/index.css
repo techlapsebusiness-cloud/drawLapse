@@ -1,17 +1,87 @@
+@property --chrome-bottom {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 88px;
+}
+
+:root,
+html[data-paper="night"] {
+  --paper: #1a1916;
+  --ui: #242320;
+  --ink: #f0ece4;
+  --muted: #a39e93;
+  --border: #3d3b36;
+  --hover: #2e2c28;
+  --pressed: #3a3833;
+  --grid: #3a3833;
+  --zoom: #a39e93;
+  --accent: #6965db;
+  --chrome-bottom: 88px;
+  --chrome-bottom-motion: 150ms;
+  color-scheme: dark;
+}
+
+html {
+  transition: --chrome-bottom var(--chrome-bottom-motion, 150ms) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    transition: none;
+  }
+}
+
 html,
 body,
 #root {
   margin: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: none;
-  background: #f4f1ea;
+  background: var(--paper);
+}
+
+#root {
+  position: fixed;
+  inset: 0;
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+.canvasTextEdit {
+  position: absolute;
+  z-index: 5;
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  text-align: center;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(105, 101, 219, 0.22);
+  white-space: pre-wrap;
+  word-break: break-word;
+  pointer-events: auto;
+  caret-color: var(--accent);
+  transform-origin: center;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: manipulation;
+}
+
+.canvasTextEdit[data-kind="shape"] {
+  background: transparent;
+  box-shadow: none;
 }

@@ -1,7 +1,60 @@
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import react from "@vitejs/plugin-react";
+import { visualizer } from "rollup-plugin-visualizer";
+import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from "vite";
+import { learnInput, learnRoutes } from "./vite.learn.ts";
 
-// https://vite.dev/config/
+const root = dirname(fileURLToPath(import.meta.url));
+
+function rewriteAppRoutes(req: { url?: string }): void {
+  if (!req.url) return;
+  const qIndex = req.url.indexOf("?");
+  const pathname = qIndex === -1 ? req.url : req.url.slice(0, qIndex);
+  const query = qIndex === -1 ? "" : req.url.slice(qIndex);
+  if (pathname === "/") {
+    req.url = `/landing.html${query}`;
+    return;
+  }
+  if (pathname === "/canvas" || pathname === "/canvas/") {
+    req.url = `/index.html${query}`;
+  }
+}
+
+function landingRoutes(): Plugin {
+  const attach = (server: ViteDevServer | PreviewServer): void => {
+    server.middlewares.use((req, _res, next) => {
+      rewriteAppRoutes(req);
+      next();
+    });
+  };
+  return {
+    name: "landing-routes",
+    configureServer: attach,
+    configurePreviewServer: attach,
+  };
+}
+
+const analyze =
+  process.env.ANALYZE === "1"
+    ? [
+        visualizer({
+          filename: "dist/stats.html",
+          gzipSize: true,
+          open: false,
+        }),
+      ]
+    : [];
+
 export default defineConfig({
-  plugins: [react()],
-})
+  plugins: [react(), landingRoutes(), learnRoutes(), ...analyze],
+  build: {
+    rollupOptions: {
+      input: {
+        app: resolve(root, "index.html"),
+        landing: resolve(root, "landing.html"),
+        ...learnInput(),
+      },
+    },
+  },
+});

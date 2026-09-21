@@ -1,0 +1,68 @@
+{
+  "note": "This is a direction, not a contract. No dates.",
+  "columns": [
+    {
+      "id": "shipped",
+      "label": "Shipped in 1.0",
+      "items": [
+        {
+          "title": "Infinite canvas",
+          "detail": "Pan and zoom, Night paper, local scene.",
+          "learn": ""
+        },
+        {
+          "title": "Sketch tools",
+          "detail": "Pencil, rough shapes, notes, frames, stroke recognition.",
+          "learn": ""
+        },
+        {
+          "title": "Architecture stamps",
+          "detail": "60+ compute, cloud, cache, database, and payment components.",
+          "learn": ""
+        },
+        {
+          "title": "Live diagrams",
+          "detail": "Flow particles, per-kind stamp motion, provider logo animation.",
+          "learn": "play-live-diagram"
+        },
+        {
+          "title": "Video replay export",
+          "detail": "Client-side MP4/WebM loop of the live layer.",
+          "learn": "what-replay-is-not"
+        },
+        {
+          "title": "Page export",
+          "detail": "Print, PNG, JPEG, PDF.",
+          "learn": ""
+        },
+        {
+          "title": "Local-first files",
+          "detail": "IndexedDB autosave and JSON save/open. No account.",
+          "learn": ""
+        }
+      ]
+    },
+    {
+      "id": "next",
+      "label": "Next",
+      "items": [
+        {
+          "title": "TODO",
+          "detail": "Maintainer: add the next concrete slice. No dates.",
+          "learn": ""
+        }
+      ]
+    },
+    {
+      "id": "exploring",
+      "label": "Exploring",
+      "items": [
+        {
+          "title": "TODO",
+          "detail": "Maintainer: list uncertain ideas only. Not a commitment.",
+          "learn": ""
+        }
+      ]
+    }
+  ]
+}

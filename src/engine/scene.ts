@@ -1,9 +1,26 @@
-import type { Camera, Point, Stroke } from "./types";
+import { scheduleFrame } from "./frame";
+import type { Camera, Connector, DraftBind, Point, Shape, Stroke } from "./types";
 
 export type Scene = {
   strokes: Stroke[];
+  shapes: Shape[];
+  connectors: Connector[];
   camera: Camera;
   wetStroke: Stroke | null;
+  /** Predicted tip samples — wet only, never committed. */
+  wetPredicted: Point[];
+  draftShape: Shape | null;
+  /** Live arrow bind preview. Wet only, never persisted. */
+  draftBind: DraftBind | null;
+  selectedIds: string[];
+  marquee: { x: number; y: number; w: number; h: number } | null;
+  /** Live lasso polyline in world space. Overlay only — never persisted. */
+  lasso: { x: number; y: number }[] | null;
+  rotateHint: { degrees: number; x: number; y: number } | null;
+  /** Oriented box used while rotating so multi-select doesn't jump to an AABB. */
+  rotateFrame: { cx: number; cy: number; w: number; h: number; angle: number } | null;
+  /** Host id whose label is currently being edited (canvas text is hidden). */
+  editingId: string | null;
   paperDirty: boolean;
   wetDirty: boolean;
 };
@@ -14,18 +31,76 @@ export type Scene = {
  */
 export const scene: Scene = {
   strokes: [],
+  shapes: [],
+  connectors: [],
   camera: { x: 0, y: 0, scale: 1 },
   wetStroke: null,
+  wetPredicted: [],
+  draftShape: null,
+  draftBind: null,
+  selectedIds: [],
+  marquee: null,
+  lasso: null,
+  rotateHint: null,
+  rotateFrame: null,
+  editingId: null,
   paperDirty: true,
   wetDirty: true,
 };
 
+export function getConnectorById(id: string): Connector | undefined {
+  return scene.connectors.find((c) => c.id === id);
+}
+
+export function getShapeById(id: string): Shape | undefined {
+  return scene.shapes.find((s) => s.id === id);
+}
+
 export function markPaperDirty(): void {
   scene.paperDirty = true;
+  scheduleFrame();
 }
 
 export function markWetDirty(): void {
   scene.wetDirty = true;
+  scheduleFrame();
+}
+
+let selectionEpoch = 0;
+const selectionListeners = new Set<() => void>();
+let cameraEpoch = 0;
+const cameraListeners = new Set<() => void>();
+
+export function getSelectionEpoch(): number {
+  return selectionEpoch;
+}
+
+export function subscribeSelection(listener: () => void): () => void {
+  selectionListeners.add(listener);
+  return () => {
+    selectionListeners.delete(listener);
+  };
+}
+
+export function markSelectionChanged(): void {
+  selectionEpoch += 1;
+  for (const listener of selectionListeners) listener();
+}
+
+export function getCameraEpoch(): number {
+  return cameraEpoch;
+}
+
+export function subscribeCamera(listener: () => void): () => void {
+  cameraListeners.add(listener);
+  return () => {
+    cameraListeners.delete(listener);
+  };
+}
+
+export function markCameraChanged(): void {
+  cameraEpoch += 1;
+  for (const listener of cameraListeners) listener();
 }
 
 export function computeBbox(

@@ -1,0 +1,43 @@
+import { Reveal } from "../reveal";
+
+export function LiveDiagrams() {
+  return (
+    <section className="section" id="live">
+      <div className="wrap">
+        <p className="kicker">Play live diagram</p>
+        <h2>The diagram is not a still picture.</h2>
+        <p>
+          Press Play live diagram and watch traffic move. Motion sits on its own live layer, separate
+          from committed paper and wet ink, so the drawing stays sharp while the system breathes.
+        </p>
+        <Reveal className="grid motion">
+          <div className="card">
+            <strong>Connectors and arrows</strong>
+            <span>
+              Glowing flow particles travel the path at about 86 world units per second. Short paths
+              get 2 pills; medium 3; long 4. Color matches the stroke.
+            </span>
+          </div>
+          <div className="card">
+            <strong>Architecture stamps</strong>
+            <span>
+              Per-kind motion — server blink, queue shuffle, database spin, cache flicker, gateway
+              routing dots — not a generic pulse on every card.
+            </span>
+          </div>
+          <div className="card">
+            <strong>Provider logos</strong>
+            <span>
+              Brand-tinted motion on the same live layer: AWS smile travel, Redis bounce, Stripe and
+              Postgres marks, Azure pane cycle.
+            </span>
+          </div>
+          <div className="card">
+            <strong>Sketch stamps</strong>
+            <span>Soft elliptical pulse, phase unique per stamp. Pause when the tab is hidden.</span>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}

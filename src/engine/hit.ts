@@ -1,21 +1,10 @@
-import type { Stroke } from "./types";
+import { arrowShapePath, connectorPath } from "./connectors";
+import { distPointToSegment, rotatePoint, rotationOf } from "./geom";
+import { pointHitsShape } from "./recognize";
+import { shapeCenter, strokeCenter } from "./shapes";
+import type { Connector, Shape, Stroke } from "./types";
 
-export function distPointToSegment(
-  px: number,
-  py: number,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-): number {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const len2 = dx * dx + dy * dy;
-  if (len2 === 0) return Math.hypot(px - ax, py - ay);
-  let t = ((px - ax) * dx + (py - ay) * dy) / len2;
-  t = Math.max(0, Math.min(1, t));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-}
+export { distPointToSegment };
 
 export function hitTestStroke(
   stroke: Stroke,
@@ -28,6 +17,11 @@ export function hitTestStroke(
   if (x < minX - extra || y < minY - extra || x > maxX + extra || y > maxY + extra) {
     return false;
   }
+
+  const c = strokeCenter(stroke);
+  const local = rotatePoint(x, y, c.x, c.y, -rotationOf(stroke));
+  x = local.x;
+  y = local.y;
 
   const pts = stroke.points;
   if (pts.length === 0) return false;
@@ -55,6 +49,93 @@ export function hitTestStrokes(
   for (let i = strokes.length - 1; i >= 0; i--) {
     const stroke = strokes[i];
     if (stroke && hitTestStroke(stroke, x, y, extra)) return i;
+  }
+  return -1;
+}
+
+export function hitTestShape(shape: Shape, x: number, y: number, extra = 0): boolean {
+  const c = shapeCenter(shape);
+  const local = rotatePoint(x, y, c.x, c.y, -rotationOf(shape));
+  x = local.x;
+  y = local.y;
+  const pad = shape.size / 2 + extra;
+  if (shape.kind === "circle") {
+    const nx = (x - shape.cx) / Math.max(1, shape.rx);
+    const ny = (y - shape.cy) / Math.max(1, shape.ry);
+    const d = Math.hypot(nx, ny);
+    return Math.abs(d - 1) * Math.max(shape.rx, shape.ry) <= pad || d <= 1;
+  }
+  if (shape.kind === "arrow") {
+    const pts = arrowShapePath(shape);
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      if (!a || !b) continue;
+      if (distPointToSegment(x, y, a.x, a.y, b.x, b.y) <= pad) return true;
+    }
+    return false;
+  }
+  if (
+    shape.kind === "rect" ||
+    shape.kind === "cylinder" ||
+    shape.kind === "text" ||
+    shape.kind === "note" ||
+    shape.kind === "frame" ||
+    shape.kind === "stamp" ||
+    shape.kind === "image"
+  ) {
+    return (
+      x >= shape.x - pad &&
+      x <= shape.x + shape.w + pad &&
+      y >= shape.y - pad &&
+      y <= shape.y + shape.h + pad
+    );
+  }
+  if (shape.kind !== "polygon") return pointHitsShape(shape, x, y, pad * 0.35);
+  for (let i = 0; i < shape.vertices.length; i++) {
+    const a = shape.vertices[i];
+    const b = shape.vertices[(i + 1) % shape.vertices.length];
+    if (!a || !b) continue;
+    if (distPointToSegment(x, y, a.x, a.y, b.x, b.y) <= pad) return true;
+  }
+  return pointHitsShape(shape, x, y, pad * 0.35);
+}
+
+export function hitTestShapes(shapes: readonly Shape[], x: number, y: number, extra = 0): number {
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const shape = shapes[i];
+    if (shape && hitTestShape(shape, x, y, extra)) return i;
+  }
+  return -1;
+}
+
+export function hitTestConnector(
+  connector: Connector,
+  x: number,
+  y: number,
+  extra = 0,
+): boolean {
+  const pts = connectorPath(connector);
+  if (!pts || pts.length < 2) return false;
+  const pad = connector.size / 2 + extra;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    if (!a || !b) continue;
+    if (distPointToSegment(x, y, a.x, a.y, b.x, b.y) <= pad) return true;
+  }
+  return false;
+}
+
+export function hitTestConnectors(
+  connectors: readonly Connector[],
+  x: number,
+  y: number,
+  extra = 0,
+): number {
+  for (let i = connectors.length - 1; i >= 0; i--) {
+    const connector = connectors[i];
+    if (connector && hitTestConnector(connector, x, y, extra)) return i;
   }
   return -1;
 }

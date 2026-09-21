@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="Architecture diagram: Client to API Gateway to Server to Postgres, with Redis and Stripe.">
+  <rect width="960" height="540" fill="#1a1916"/>
+  <g fill="none" stroke="#f0ece4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M168 168 H232" />
+    <path d="M388 168 H452" />
+    <path d="M608 168 H672" />
+    <path d="M564 220 C564 268 564 300 564 332" stroke="#6965db"/>
+    <path d="M620 220 C700 248 760 300 804 332" stroke="#6965db"/>
+  </g>
+  <g fill="#f0ece4">
+    <polygon points="232,168 222,163 222,173"/>
+    <polygon points="452,168 442,163 442,173"/>
+    <polygon points="672,168 662,163 662,173"/>
+  </g>
+  <g fill="#6965db">
+    <polygon points="564,332 559,322 569,322"/>
+    <polygon points="804,332 796,325 808,322"/>
+  </g>
+  <g fill="#6965db">
+    <circle cx="200" cy="168" r="3.2"/>
+    <circle cx="420" cy="168" r="3.2"/>
+    <circle cx="640" cy="168" r="3.2"/>
+    <circle cx="564" cy="276" r="3.2"/>
+    <circle cx="732" cy="276" r="3.2"/>
+  </g>
+  <g font-family="ui-sans-serif, system-ui, sans-serif" text-anchor="middle">
+    <g>
+      <rect x="40" y="96" width="128" height="144" rx="12" fill="#242320" stroke="#3d3b36"/>
+      <text x="104" y="216" fill="#f0ece4" font-size="13" font-weight="600">Client</text>
+    </g>
+    <g>
+      <rect x="260" y="96" width="128" height="144" rx="12" fill="#242320" stroke="#3d3b36"/>
+      <text x="324" y="216" fill="#f0ece4" font-size="13" font-weight="600">API Gateway</text>
+    </g>
+    <g>
+      <rect x="480" y="96" width="128" height="144" rx="12" fill="#242320" stroke="#3d3b36"/>
+      <text x="544" y="216" fill="#f0ece4" font-size="13" font-weight="600">Server</text>
+    </g>
+    <g>
+      <rect x="700" y="96" width="128" height="144" rx="12" fill="#242320" stroke="#3d3b36"/>
+      <text x="764" y="216" fill="#f0ece4" font-size="13" font-weight="600">Postgres</text>
+    </g>
+    <g>
+      <rect x="480" y="348" width="128" height="144" rx="12" fill="#242320" stroke="#3d3b36"/>
+      <text x="544" y="468" fill="#f0ece4" font-size="13" font-weight="600">Redis</text>
+    </g>
+    <g>
+      <rect x="700" y="348" width="128" height="144" rx="12" fill="#242320" stroke="#3d3b36"/>
+      <text x="764" y="468" fill="#f0ece4" font-size="13" font-weight="600">Stripe</text>
+    </g>
+  </g>
+</svg>

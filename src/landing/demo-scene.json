@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "name": "hero",
+  "camera": { "x": 0, "y": 0, "scale": 1 },
+  "strokes": [],
+  "shapes": [
+    {
+      "id": "s-client",
+      "kind": "stamp",
+      "stamp": "client",
+      "stampStyle": "arch",
+      "x": 0,
+      "y": 24,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Client",
+      "bbox": [0, 24, 168, 180]
+    },
+    {
+      "id": "s-gateway",
+      "kind": "stamp",
+      "stamp": "gateway",
+      "stampStyle": "arch",
+      "x": 240,
+      "y": 24,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "API Gateway",
+      "bbox": [240, 24, 408, 180]
+    },
+    {
+      "id": "s-server",
+      "kind": "stamp",
+      "stamp": "server",
+      "stampStyle": "arch",
+      "x": 480,
+      "y": 24,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Server",
+      "bbox": [480, 24, 648, 180]
+    },
+    {
+      "id": "s-postgres",
+      "kind": "stamp",
+      "stamp": "postgres",
+      "stampStyle": "arch",
+      "x": 720,
+      "y": 24,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Postgres",
+      "bbox": [720, 24, 888, 180]
+    },
+    {
+      "id": "s-redis",
+      "kind": "stamp",
+      "stamp": "redis",
+      "stampStyle": "arch",
+      "x": 480,
+      "y": 248,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Redis",
+      "bbox": [480, 248, 648, 404]
+    },
+    {
+      "id": "s-stripe",
+      "kind": "stamp",
+      "stamp": "stripe",
+      "stampStyle": "arch",
+      "x": 720,
+      "y": 248,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Stripe",
+      "bbox": [720, 248, 888, 404]
+    }
+  ],
+  "connectors": [
+    {
+      "id": "c-client-gw",
+      "fromId": "s-client",
+      "toId": "s-gateway",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-gw-server",
+      "fromId": "s-gateway",
+      "toId": "s-server",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-server-pg",
+      "fromId": "s-server",
+      "toId": "s-postgres",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-server-redis",
+      "fromId": "s-server",
+      "toId": "s-redis",
+      "color": "#6965db",
+      "size": 2.2,
+      "route": "curve",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-server-stripe",
+      "fromId": "s-server",
+      "toId": "s-stripe",
+      "color": "#6965db",
+      "size": 2.2,
+      "route": "curve",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    }
+  ]
+}

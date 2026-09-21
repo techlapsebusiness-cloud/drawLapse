@@ -1,0 +1,6 @@
+/canvas          /index.html           200
+/canvas/         /index.html           200
+/learn           /learn/index.html     200
+/learn/          /learn/index.html     200
+/learn/:slug     /learn/:slug.html     200
+/                /landing.html         200

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#1a1916" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>drawLapse — live diagrams you can replay</title>
+    <meta
+      name="description"
+      content="An infinite, local-first canvas whose diagrams move — and export as a looping video replay."
+    />
+    <!-- Canonical is the public origin + /. Do not use href="/" here — Vite treats it as a directory. -->
+    <link rel="preload" as="image" href="/hero-poster.svg" fetchpriority="high" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="drawLapse" />
+    <meta
+      property="og:description"
+      content="Sketch freely. Diagram systems. Watch them move. Replay them as video."
+    />
+    <!-- TODO: add public/og.png at 1200×630. Do not ship a forgotten placeholder. -->
+    <meta property="og:image" content="/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="drawLapse" />
+    <meta
+      name="twitter:description"
+      content="Sketch freely. Diagram systems. Watch them move. Replay them as video."
+    />
+    <meta name="twitter:image" content="/og.png" />
+  </head>
+  <body>
+    <div id="root">
+      <img
+        src="/hero-poster.svg"
+        alt="Architecture diagram: Client to API Gateway to Server to Postgres, with Redis and Stripe."
+        width="960"
+        height="540"
+        fetchpriority="high"
+      />
+    </div>
+    <script type="module" src="/src/landing/main.tsx"></script>
+  </body>
+</html>

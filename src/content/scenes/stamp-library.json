@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "name": "stamps",
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "scale": 1
+  },
+  "strokes": [],
+  "shapes": [
+    {
+      "id": "s-server",
+      "kind": "stamp",
+      "stamp": "server",
+      "stampStyle": "arch",
+      "x": 0,
+      "y": 24,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Server",
+      "bbox": [
+        0,
+        24,
+        168,
+        180
+      ]
+    },
+    {
+      "id": "s-cloud",
+      "kind": "stamp",
+      "stamp": "cloud",
+      "stampStyle": "arch",
+      "x": 200,
+      "y": 24,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Cloud",
+      "bbox": [
+        200,
+        24,
+        368,
+        180
+      ]
+    },
+    {
+      "id": "s-cache",
+      "kind": "stamp",
+      "stamp": "cache",
+      "stampStyle": "arch",
+      "x": 400,
+      "y": 24,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Cache",
+      "bbox": [
+        400,
+        24,
+        568,
+        180
+      ]
+    },
+    {
+      "id": "s-postgres",
+      "kind": "stamp",
+      "stamp": "postgres",
+      "stampStyle": "arch",
+      "x": 600,
+      "y": 24,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Postgres",
+      "bbox": [
+        600,
+        24,
+        768,
+        180
+      ]
+    },
+    {
+      "id": "s-stripe",
+      "kind": "stamp",
+      "stamp": "stripe",
+      "stampStyle": "arch",
+      "x": 200,
+      "y": 220,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Stripe",
+      "bbox": [
+        200,
+        220,
+        368,
+        376
+      ]
+    },
+    {
+      "id": "s-queue",
+      "kind": "stamp",
+      "stamp": "queue",
+      "stampStyle": "arch",
+      "x": 400,
+      "y": 220,
+      "w": 168,
+      "h": 156,
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "text": "Queue",
+      "bbox": [
+        400,
+        220,
+        568,
+        376
+      ]
+    }
+  ],
+  "connectors": [
+    {
+      "id": "c-server-cloud",
+      "fromId": "s-server",
+      "toId": "s-cloud",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-cloud-cache",
+      "fromId": "s-cloud",
+      "toId": "s-cache",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-cache-postgres",
+      "fromId": "s-cache",
+      "toId": "s-postgres",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-server-queue",
+      "fromId": "s-server",
+      "toId": "s-queue",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    },
+    {
+      "id": "c-queue-stripe",
+      "fromId": "s-queue",
+      "toId": "s-stripe",
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "endArrow": "arrow",
+      "startArrow": "none"
+    }
+  ]
+}
