@@ -36,13 +36,13 @@ Expected app favicon path: `/favicon.svg` (referenced in `index.html`, file not 
 
 ### One-liner
 
-An infinite, local-first canvas whose diagrams move — and export as a looping video replay.
+An infinite canvas whose diagrams move — and export as a looping video replay. Drawings stay on your device.
 
 ### Longer pitch
 
 drawLapse is a browser whiteboard with a custom canvas engine — not a fork of Excalidraw or tldraw. Its core product is **live architecture and sketch diagrams**: data-flow particles on connectors, per-component motion on 60+ cloud / compute / cache / database / payment stamps, and a **replay system** that records that live layer into a short MP4 (or WebM) loop.
 
-You sketch or stamp a system, press **Play live diagram**, and watch traffic move. Then **Export & print → Video** captures the same renderer frame-by-frame so the animation can be replayed anywhere — no account, no server, no screen recording.
+You sketch or stamp a system, press **Play live diagram**, and watch traffic move. Then **Export & print → Video** captures the same renderer frame-by-frame so the animation can be replayed anywhere. Sign in with Google to open the canvas. Your drawings never leave your device — the account exists only to carry your subscription across devices.
 
 Around that core: freehand ink, rough-sketch shapes, smart connectors, frames, search, IndexedDB autosave, and page export (PNG / JPEG / PDF / print). The default look is dark **Night** paper with warm cream ink. There is no multiplayer.
 
@@ -72,7 +72,7 @@ Capable, calm, maker-friendly. Concise and instructional — slightly warm, not 
 | Software engineers and architects | System maps that **show traffic**, not just boxes — then a video replay for the design doc or RFC |
 | Technical presenters and educators | Play the live diagram in a talk; laser for emphasis; export a looping MP4 for slides and social |
 | Product and engineering teams | Whiteboard a flow, hit play so the room sees data move, export the replay for Slack / Notion |
-| Solo creators and consultants | Living diagram + video without an account or screen-recording setup |
+| Solo creators and consultants | Living diagram + video without a screen-recording setup |
 | Stylus and tablet users | Pressure-aware ink, pencil tilt, 2-finger undo / 3-finger redo — then play and export |
 
 Primary hero user for marketing: an engineer who stamps Client → API Gateway → Server → Postgres (+ Redis, Stripe), hits **Play live diagram**, watches particles run the arrows, then **Export video** and drops the looping replay into a talk or post.
@@ -108,7 +108,7 @@ This is **not** a replay of how the user drew (no stroke-by-stroke history playb
 
 #### 2. Replay system (video export)
 
-The replay is how the live diagram leaves the app. **Export & print → Video** records the **same live renderer** frame-by-frame and downloads a short **loop**. Arrows, stamps, and architecture logos stay in motion in the file. No screen recording, no server, no account.
+The replay is how the live diagram leaves the app. **Export & print → Video** records the **same live renderer** frame-by-frame and downloads a short **loop**. Arrows, stamps, and architecture logos stay in motion in the file. Encoding happens in the browser. No screen recording.
 
 Dialog copy: **“Download a short loop of the live diagram. Arrows, stamps, and architecture logos stay in motion.”**
 
@@ -177,8 +177,8 @@ Grouped in the side panel:
 
 | Group | Components |
 | --- | --- |
-| **Compute** | Client, Laptop, Phone, CDN, API Gateway, Load Balancer, Server, Workers, Function, Queue, Storage, Event Bus, Users, Orders, Inventory, Auth, Monitor |
-| **Cloud** | Cloud, AWS, Azure, GCP, Cloudflare, Oracle Cloud, DigitalOcean, Alibaba |
+| **Compute** | Client, Laptop, Phone, CDN, API Gateway, Load Balancer, Server, Workers, Function, Queue, Kafka, Storage, Event Bus, Users, Orders, Inventory, Auth, Monitor, FCM |
+| **Cloud** | Cloud, AWS, S3, Azure, GCP, Cloudflare, Oracle Cloud, DigitalOcean, Alibaba |
 | **Cache** | Cache, Redis, Memcached, ElastiCache, Hazelcast, KeyDB |
 | **Database** | Database, Postgres, MySQL, MongoDB, DynamoDB, Cassandra, SQLite, SQL Server, Oracle DB, Snowflake, BigQuery, Cosmos DB, Elasticsearch, Neo4j |
 | **Payments** | Payments, Stripe, PayPal, Razorpay, Square, Apple Pay, Google Pay, Adyen, Visa, Mastercard, Amazon Pay, UPI |
@@ -203,13 +203,15 @@ Dialog title: **Export & print**.
 
 **Video tab** — this is the **replay system**. Full spec is in [Core: live animated diagrams + replay](#core-live-animated-diagrams--replay). Do not treat it as a minor export option.
 
-### Persistence (local-first)
+### Persistence (drawings stay on your device)
+
+Sign in with Google to open the canvas. Your drawings never leave your device — the account exists only to carry your subscription across devices.
 
 - Autosave to IndexedDB
 - Save / Open JSON canvas files (`{name}-{YYYY-MM-DD}.json`)
 - Dirty indicator: “Save •”
-- No cloud sync, no accounts, no share links, no multiplayer
-- Pro is a **licence key** validated offline (signed payload). Not a login. See Pricing.
+- No cloud sync, no share links, no multiplayer
+- The account stores name, email, and subscription status. Drawings are never uploaded.
 
 ### Camera
 
@@ -220,15 +222,14 @@ Infinite pan and zoom (about 0.05×–24×). Space to pan. Pinch zoom. Grid at 4
 Do not mention or imply any of these as shipping features:
 
 - Real-time collaboration or multiplayer
-- User accounts, login, or teams (Pro is a licence key, not an account)
-- Cloud sync or share links
+- Teams, cloud sync, or share links
 - Template library
 - Comments or version history beyond undo / redo
 - A public paper-theme picker (Night is hardcoded in the UI; Cream and Paper palettes exist only in code)
 
-### Pricing and Pro (licence key)
+### Pricing and Pro (Google account)
 
-Free is a complete tool. Pro sells professional video output. Purchase issues a **licence key**. The app verifies an ECDSA P-256 signature offline. No login, no server, no phone-home.
+Free is a complete tool. Pro sells professional video output. **Sign in with Google** is required to open the canvas. The account carries your subscription across devices; it does not store your drawings.
 
 | | Free | Pro — ₹299/month inclusive of GST |
 | --- | --- | --- |
@@ -236,7 +237,7 @@ Free is a complete tool. Pro sells professional video output. Purchase issues a 
 | PNG / JPEG / PDF / print, local save | Yes | Yes |
 | Video replay | 720p, 4s, watermarked | 1080p and 1080×1080, up to 8s, no watermark |
 
-Annual billing is the marketing default (₹2,999/year inclusive of GST). Monthly stays available. Domestic INR via Razorpay payment link (`VITE_RAZORPAY_PAYMENT_LINK`). Do not invent accounts or cloud sync around this.
+Annual billing is the marketing default (₹2,999/year inclusive of GST). Monthly stays available. Domestic INR via Razorpay payment link (`VITE_RAZORPAY_PAYMENT_LINK`). Card details are never stored by drawLapse.
 
 If payment stops, local JSON files still open. Video export returns to Free limits.
 
@@ -343,7 +344,7 @@ Dark Night canvas. Cream ink strokes. Purple accent. **Motion is the subject:** 
 
 - Dual Sketch + Architecture modes with 60+ real provider stamps
 - Dark-first Night paper
-- Local-first, no account — replay encodes in the browser
+- Drawings stay on your device — replay encodes in the browser
 
 Do not pitch “another Excalidraw.” Pitch **living diagrams you can replay.**
 
@@ -353,7 +354,8 @@ Do not pitch “another Excalidraw.” Pitch **living diagrams you can replay.**
 
 ## Constraints Claude must respect
 
-- Do not invent collaboration, accounts, teams, or a public theme picker.
+- Do not invent collaboration, teams, cloud sync, share links, or a public theme picker.
+- Google sign-in is required to open the canvas. Do not claim “no account”, “no sign-up”, or “works offline”.
 - Do not claim the product is Excalidraw or based on it.
 - Footer / maker credit is **Techlapse**.
 - Version is pre-release — no fake social proof unless labeled placeholder.
@@ -496,6 +498,6 @@ Accent: #6965db
 Heart: #c0392b
 CTA: Open the canvas / Export a replay
 Favicon path: /favicon.svg
-No accounts. No multiplayer. Local-first.
+Google sign-in to open the canvas. Drawings stay on your device. No multiplayer.
 Not Excalidraw. Not stroke-history replay — looping live-diagram video.
 ```

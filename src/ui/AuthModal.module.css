@@ -1,0 +1,90 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: #1a1916;
+  color: #f0ece4;
+}
+
+.panel {
+  width: min(520px, 100%);
+  padding: 32px 28px;
+  border: 1px solid #3d3b36;
+  border-radius: 20px;
+  background: #242320;
+}
+
+.brand {
+  margin: 0 0 12px;
+  color: #a39e93;
+  font: 600 12px/1 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.panel h1 {
+  margin: 0 0 12px;
+  font: 600 28px/1.2 "Iowan Old Style", Palatino, Georgia, serif;
+}
+
+.lede,
+.consent,
+.error {
+  color: #a39e93;
+  font: 14px/1.5 ui-sans-serif, system-ui, sans-serif;
+}
+
+.lists {
+  display: grid;
+  gap: 16px;
+  margin: 24px 0;
+}
+
+@media (min-width: 560px) {
+  .lists {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.lists h2 {
+  margin: 0 0 8px;
+  font: 600 12px/1 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #a39e93;
+}
+
+.lists ul {
+  margin: 0;
+  padding-left: 18px;
+  color: #f0ece4;
+  font: 14px/1.5 ui-sans-serif, system-ui, sans-serif;
+}
+
+.google {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 999px;
+  background: #6965db;
+  color: #fff;
+  font: 600 14px/1 ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.google:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.error {
+  color: #c0392b;
+}
+
+.consent a {
+  color: #f0ece4;
+}

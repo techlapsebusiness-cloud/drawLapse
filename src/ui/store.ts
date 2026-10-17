@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import type { PendingImage } from "../engine/images";
 import { persistLive, readStoredLive, setLivePlaying as setEngineLivePlaying } from "../engine/live";
+import {
+  clearPathFocus as engineClearPathFocus,
+  focusPathFromSelection,
+  pathFocusIsActive,
+  subscribePathFocus,
+} from "../engine/pathFocus";
 import { markPaperDirty } from "../engine/scene";
 import { ARCH_STAMP_GROUPS, ARCH_STAMPS, SKETCH_STAMPS, isArchStamp, isSketchStamp } from "../engine/stamps";
 import {
@@ -10,6 +16,8 @@ import {
   type PaperTheme,
   type Sloppiness,
 } from "../engine/theme";
+
+export type { DrawMode };
 import type { ConnectorRoute, FillMode, ShapeKind, StampKind, Tool } from "../engine/types";
 
 export const SHAPE_GROUP: readonly ShapeKind[] = [
@@ -40,6 +48,7 @@ export type Smoothness = 0 | 1 | 2;
 export type ConnectorEnds = "none" | "arrow" | "both";
 export type SelectMode = "box" | "lasso";
 export type ToolFlyout = "select" | "shapes" | null;
+export type SheetSnap = "peek" | "half" | "full";
 
 export const SELECT_MODES: readonly SelectMode[] = ["box", "lasso"];
 
@@ -59,6 +68,74 @@ function persistSelectMode(mode: SelectMode): void {
   } catch {
     /* ignore */
   }
+}
+
+function readStoredFlag(key: string, fallback: boolean): boolean {
+  try {
+    const value = localStorage.getItem(key);
+    if (value === "0") return false;
+    if (value === "1") return true;
+  } catch {
+    /* ignore */
+  }
+  return fallback;
+}
+
+function persistFlag(key: string, value: boolean): void {
+  try {
+    localStorage.setItem(key, value ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+}
+
+function readStoredSnap(): SheetSnap {
+  try {
+    const value = localStorage.getItem("ic-panel-sheet");
+    if (value === "peek" || value === "half" || value === "full") return value;
+  } catch {
+    /* ignore */
+  }
+  return "peek";
+}
+
+function persistSnap(snap: SheetSnap): void {
+  try {
+    localStorage.setItem("ic-panel-sheet", snap);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readRadialPref(): boolean | null {
+  try {
+    const value = localStorage.getItem("ic-radial");
+    if (value === "true") return true;
+    if (value === "false") return false;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function persistRadialPref(pref: boolean): void {
+  try {
+    localStorage.setItem("ic-radial", pref ? "true" : "false");
+  } catch {
+    /* ignore */
+  }
+}
+
+function readHintSeen(): boolean {
+  try {
+    return localStorage.getItem("ic-radial-hint-seen") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function isPenOrEraser(tool: Tool): boolean {
+  return tool === "pen" || tool === "eraser";
 }
 
 export const SMOOTHNESS_LEVELS: { value: Smoothness; label: string; short: string }[] = [
@@ -96,9 +173,18 @@ type UIState = {
   sloppiness: Sloppiness;
   drawMode: DrawMode;
   selectMode: SelectMode;
+  lastOtherTool: Tool;
   toolFlyout: ToolFlyout;
   livePlaying: boolean;
+  pathFocusOn: boolean;
+  panelOpen: boolean;
+  sheetSnap: SheetSnap;
   setTool: (tool: Tool) => void;
+  openPanel: () => void;
+  closePanel: () => void;
+  togglePanel: () => void;
+  setSheetSnap: (sheetSnap: SheetSnap) => void;
+  collapseTransientPanel: () => void;
   setColor: (color: string) => void;
   setNibSize: (nibSize: number) => void;
   setSmoothness: (smoothness: Smoothness) => void;
@@ -114,6 +200,8 @@ type UIState = {
   setSelectMode: (selectMode: SelectMode) => void;
   setToolFlyout: (toolFlyout: ToolFlyout) => void;
   setLivePlaying: (livePlaying: boolean) => void;
+  focusPath: () => void;
+  clearPathFocus: () => void;
   helpOpen: boolean;
   setHelpOpen: (helpOpen: boolean) => void;
   exportOpen: boolean;
@@ -121,6 +209,24 @@ type UIState = {
   setExportOpen: (exportOpen: boolean, tab?: "page" | "video") => void;
   searchOpen: boolean;
   setSearchOpen: (searchOpen: boolean) => void;
+  selectionEditOpen: boolean;
+  setSelectionEditOpen: (selectionEditOpen: boolean) => void;
+  radialPref: boolean | null;
+  setRadialPref: (pref: boolean) => void;
+  radialOpen: boolean;
+  setRadialOpen: (open: boolean) => void;
+  radialHomeOffset: number;
+  setRadialHomeOffset: (offset: number) => void;
+  radialOptionOffset: number;
+  setRadialOptionOffset: (offset: number) => void;
+  moreOpen: boolean;
+  setMoreOpen: (open: boolean) => void;
+  radialHintSeen: boolean;
+  markRadialHintSeen: () => void;
+  sessionStrokes: number;
+  noteSessionStroke: () => void;
+  archGroupFilter: string | null;
+  setArchGroupFilter: (id: string | null) => void;
 };
 
 export const useUI = create<UIState>((set) => ({
@@ -134,6 +240,7 @@ export const useUI = create<UIState>((set) => ({
   connectorEnds: "arrow",
   stamp: "hex",
   lastShapeTool: "rect",
+  lastOtherTool: "select",
   pendingImage: null,
   pickImageNonce: 0,
   paperTheme: "night",
@@ -147,6 +254,7 @@ export const useUI = create<UIState>((set) => ({
       tool,
       pendingImage: tool === "image" ? s.pendingImage : null,
       lastShapeTool: isShapeGroupTool(tool) ? tool : s.lastShapeTool,
+      lastOtherTool: isPenOrEraser(tool) ? s.lastOtherTool : tool,
     })),
   setColor: (color) => set({ color }),
   setNibSize: (nibSize) => set({ nibSize }),
@@ -173,6 +281,7 @@ export const useUI = create<UIState>((set) => ({
         stamp,
         fill: drawMode === "arch" ? "tint" : s.fill,
         lastShapeTool: drawMode === "arch" ? "stamp" : s.lastShapeTool,
+        archGroupFilter: drawMode === "arch" ? s.archGroupFilter : null,
       };
     }),
   setSelectMode: (selectMode) => {
@@ -180,10 +289,54 @@ export const useUI = create<UIState>((set) => ({
     set({ selectMode });
   },
   setToolFlyout: (toolFlyout) => set({ toolFlyout }),
+  panelOpen: readStoredFlag("ic-panel-overlay", false),
+  sheetSnap: readStoredSnap(),
+  openPanel: () =>
+    set((s) => {
+      persistFlag("ic-panel-overlay", true);
+      const sheetSnap: SheetSnap = s.sheetSnap === "peek" ? "half" : s.sheetSnap;
+      persistSnap(sheetSnap);
+      return { panelOpen: true, sheetSnap };
+    }),
+  closePanel: () =>
+    set(() => {
+      persistFlag("ic-panel-overlay", false);
+      persistSnap("peek");
+      return { panelOpen: false, sheetSnap: "peek" as const };
+    }),
+  togglePanel: () =>
+    set((s) => {
+      const panelOpen = !s.panelOpen;
+      persistFlag("ic-panel-overlay", panelOpen);
+      const sheetSnap: SheetSnap = panelOpen ? (s.sheetSnap === "peek" ? "half" : s.sheetSnap) : "peek";
+      persistSnap(sheetSnap);
+      return { panelOpen, sheetSnap };
+    }),
+  setSheetSnap: (sheetSnap) =>
+    set(() => {
+      persistSnap(sheetSnap);
+      persistFlag("ic-panel-overlay", sheetSnap !== "peek");
+      return { sheetSnap, panelOpen: sheetSnap !== "peek" };
+    }),
+  collapseTransientPanel: () =>
+    set(() => {
+      persistFlag("ic-panel-overlay", false);
+      persistSnap("peek");
+      return { panelOpen: false, sheetSnap: "peek" as const };
+    }),
   setLivePlaying: (livePlaying) => {
     persistLive(livePlaying);
     setEngineLivePlaying(livePlaying);
     set({ livePlaying });
+  },
+  pathFocusOn: false,
+  focusPath: () => {
+    focusPathFromSelection();
+    set({ pathFocusOn: pathFocusIsActive() });
+  },
+  clearPathFocus: () => {
+    engineClearPathFocus();
+    set({ pathFocusOn: false });
   },
   helpOpen: false,
   setHelpOpen: (helpOpen) =>
@@ -207,8 +360,43 @@ export const useUI = create<UIState>((set) => ({
       searchOpen,
       helpOpen: searchOpen ? false : s.helpOpen,
     })),
+  selectionEditOpen: false,
+  setSelectionEditOpen: (selectionEditOpen) => {
+    set({ selectionEditOpen });
+    markPaperDirty();
+  },
+  radialPref: readRadialPref(),
+  setRadialPref: (pref) => {
+    persistRadialPref(pref);
+    set((s) => ({ radialPref: pref, radialOpen: pref ? s.radialOpen : false }));
+  },
+  radialOpen: false,
+  setRadialOpen: (open) => set({ radialOpen: open }),
+  radialHomeOffset: 0,
+  setRadialHomeOffset: (offset) => set({ radialHomeOffset: ((offset % 12) + 12) % 12 }),
+  radialOptionOffset: 0,
+  setRadialOptionOffset: (offset) => set({ radialOptionOffset: ((offset % 360) + 360) % 360 }),
+  moreOpen: false,
+  setMoreOpen: (open) => set({ moreOpen: open }),
+  radialHintSeen: readHintSeen(),
+  markRadialHintSeen: () => {
+    try {
+      localStorage.setItem("ic-radial-hint-seen", "1");
+    } catch {
+      /* ignore */
+    }
+    set({ radialHintSeen: true });
+  },
+  sessionStrokes: 0,
+  noteSessionStroke: () => set((s) => ({ sessionStrokes: s.sessionStrokes + 1 })),
+  archGroupFilter: null,
+  setArchGroupFilter: (archGroupFilter) => set({ archGroupFilter }),
 }));
 
 if (typeof document !== "undefined") {
   document.documentElement.dataset.paper = "night";
 }
+
+subscribePathFocus(() => {
+  useUI.setState({ pathFocusOn: pathFocusIsActive() });
+});

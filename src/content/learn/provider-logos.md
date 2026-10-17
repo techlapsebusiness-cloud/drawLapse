@@ -15,6 +15,6 @@ next: play-live-diagram
 
 Provider marks are drawn in-canvas. They are not PNG assets dropped on the board. Color and motion stay on the live layer.
 
-AWS, Azure, GCP, Cloudflare, Redis, Stripe, Postgres, and the rest of the cloud / cache / database / payment groups work the same way.
+AWS, Azure, GCP, Cloudflare, Kafka, S3, FCM, Redis, Stripe, Postgres, and the rest of the cloud / cache / database / payment groups work the same way.
 
 Because they are scene objects, they export with the diagram — still frames on the page tab, motion on the video tab.

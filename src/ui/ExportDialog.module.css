@@ -304,11 +304,17 @@
 .helpGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  align-items: start;
   gap: 14px 18px;
   padding: 0 14px 16px;
   overflow: auto;
+  min-height: 0;
   color: var(--ink);
   font: 12px/1.4 ui-sans-serif, system-ui, sans-serif;
+}
+
+.helpGrid section {
+  min-width: 0;
 }
 
 .helpGrid h3 {

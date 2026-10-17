@@ -10,6 +10,7 @@ import { buildStarterDocument, isLegacyStarter } from "./starter";
 import { resetHistory } from "./history";
 import { adoptIntoFrames } from "./layout";
 import { markCameraChanged, markPaperDirty, markSelectionChanged, markWetDirty, scene } from "./scene";
+import { clearPathFocus } from "./pathFocus";
 import type { Camera, Connector, Shape, Stroke } from "./types";
 
 const STARTER_KEY = "ic-starter-seeded";
@@ -149,6 +150,7 @@ export function applyDocument(doc: CanvasDocument, name?: string): void {
   scene.draftShape = null;
   scene.draftBind = null;
   scene.selectedIds = [];
+  clearPathFocus();
   markSelectionChanged();
   scene.marquee = null;
   scene.lasso = null;

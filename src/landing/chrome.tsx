@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CanvasCta } from "./CanvasCta";
 
 export function SiteNav() {
   return (
@@ -11,16 +12,14 @@ export function SiteNav() {
           <a href="/#live">Live</a>
           <a href="/#pricing">Pricing</a>
           <a href="/learn">Learn</a>
-          <a className="btn btnPrimary navCta" href="/canvas">
-            Open the canvas
-          </a>
+          <CanvasCta className="btn btnPrimary navCta">Open the canvas</CanvasCta>
         </nav>
       </div>
     </header>
   );
 }
 
-export function SiteFooter() {
+export function SiteFooter({ learn = true }: { learn?: boolean }) {
   return (
     <footer className="footer">
       <div className="wrap footerInner">
@@ -32,9 +31,11 @@ export function SiteFooter() {
           by Techlapse
         </span>
         <nav className="footerLinks" aria-label="Footer">
-          <a href="/learn">Learn</a>
-          <a href="/#faq">FAQ</a>
-          <a href="/#pricing">Pricing</a>
+          {learn ? <a href="/learn">Learn</a> : null}
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+          <a href="/refunds">Refunds</a>
+          <a href="/contact">Contact</a>
         </nav>
       </div>
     </footer>

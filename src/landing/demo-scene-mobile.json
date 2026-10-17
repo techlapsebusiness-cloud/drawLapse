@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "name": "hero-mobile",
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "scale": 1
+  },
+  "strokes": [],
+  "shapes": [
+    {
+      "id": "s-phone",
+      "kind": "stamp",
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "stamp": "phone",
+      "stampStyle": "arch",
+      "text": "Phone client",
+      "x": 0,
+      "y": 240,
+      "w": 192,
+      "h": 144,
+      "bbox": [
+        -2.4,
+        237.6,
+        194.4,
+        386.4
+      ]
+    },
+    {
+      "id": "s-chat",
+      "kind": "stamp",
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "stamp": "gateway",
+      "stampStyle": "arch",
+      "text": "Chat gateway",
+      "x": 288,
+      "y": 240,
+      "w": 192,
+      "h": 144,
+      "bbox": [
+        285.6,
+        237.6,
+        482.4,
+        386.4
+      ]
+    },
+    {
+      "id": "s-kafka",
+      "kind": "stamp",
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "stamp": "kafka",
+      "stampStyle": "arch",
+      "text": "Kafka queue",
+      "x": 576,
+      "y": 240,
+      "w": 192,
+      "h": 144,
+      "bbox": [
+        573.6,
+        237.6,
+        770.4,
+        386.4
+      ]
+    },
+    {
+      "id": "s-cass",
+      "kind": "stamp",
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "stamp": "cassandra",
+      "stampStyle": "arch",
+      "text": "Cassandra",
+      "x": 864,
+      "y": 240,
+      "w": 192,
+      "h": 144,
+      "bbox": [
+        861.6,
+        237.6,
+        1058.4,
+        386.4
+      ]
+    },
+    {
+      "id": "s-redis",
+      "kind": "stamp",
+      "color": "#f0ece4",
+      "size": 2.4,
+      "fill": "tint",
+      "stamp": "redis",
+      "stampStyle": "arch",
+      "text": "Redis cache",
+      "x": 576,
+      "y": 0,
+      "w": 192,
+      "h": 144,
+      "bbox": [
+        573.6,
+        -2.4,
+        770.4,
+        146.4
+      ]
+    }
+  ],
+  "connectors": [
+    {
+      "id": "c-phone-chat",
+      "fromId": "s-phone",
+      "toId": "s-chat",
+      "fromFocus": 0,
+      "toFocus": 3.141592653589793,
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "startArrow": "none",
+      "endArrow": "arrow"
+    },
+    {
+      "id": "c-chat-kafka",
+      "fromId": "s-chat",
+      "toId": "s-kafka",
+      "fromFocus": 0,
+      "toFocus": 3.141592653589793,
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "startArrow": "none",
+      "endArrow": "arrow"
+    },
+    {
+      "id": "c-kafka-cass",
+      "fromId": "s-kafka",
+      "toId": "s-cass",
+      "fromFocus": 0,
+      "toFocus": 3.141592653589793,
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "straight",
+      "startArrow": "none",
+      "endArrow": "arrow"
+    },
+    {
+      "id": "c-kafka-redis",
+      "fromId": "s-kafka",
+      "toId": "s-redis",
+      "fromFocus": -1.5707963267948966,
+      "toFocus": 1.5707963267948966,
+      "color": "#f0ece4",
+      "size": 2.2,
+      "route": "curve",
+      "startArrow": "none",
+      "endArrow": "arrow"
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import { markPaperDirty } from "./engine/scene";
 import { startRenderer } from "./engine/render";
 import { BootSplash } from "./ui/BootSplash";
 import { ExportDialog } from "./ui/ExportDialog";
+import { ShortcutsModal } from "./ui/ShortcutsModal";
 import { Toolbar } from "./ui/Toolbar";
 import { useUI } from "./ui/store";
 import { PerfHud } from "./dev/PerfHud";
@@ -132,6 +133,7 @@ export default function App() {
       </div>
       <Toolbar />
       <ExportDialog />
+      <ShortcutsModal />
       {import.meta.env.DEV ? <PerfHud /> : null}
       {splash !== "gone" ? <BootSplash leaving={splash === "out"} /> : null}
     </div>

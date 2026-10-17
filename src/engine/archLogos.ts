@@ -26,6 +26,9 @@ const PROVIDERS = new Set<StampKind>([
   "oracleCloud",
   "digitalOcean",
   "alibaba",
+  "s3",
+  "kafka",
+  "fcm",
   "redis",
   "memcached",
   "elasticache",
@@ -101,6 +104,15 @@ export function drawProviderLogo(
       break;
     case "alibaba":
       drawAlibaba(ctx, cx, cy, s);
+      break;
+    case "s3":
+      drawS3(ctx, cx, cy, s);
+      break;
+    case "kafka":
+      drawKafka(ctx, cx, cy, s);
+      break;
+    case "fcm":
+      drawFcm(ctx, cx, cy, s);
       break;
     case "redis":
       drawRedis(ctx, cx, cy, s);
@@ -303,6 +315,62 @@ function drawDroplet(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: n
   ctx.bezierCurveTo(cx + s * 0.85, cy - s * 0.15, cx + s * 0.7, cy + s * 0.85, cx, cy + s);
   ctx.bezierCurveTo(cx - s * 0.7, cy + s * 0.85, cx - s * 0.85, cy - s * 0.15, cx, cy - s);
   fillStroke(ctx, color, "#005BBB");
+}
+
+function drawS3(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number): void {
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + s * 0.55, s * 0.72, s * 0.22, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#C45A12";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(cx - s * 0.72, cy - s * 0.05);
+  ctx.lineTo(cx - s * 0.72, cy + s * 0.55);
+  ctx.ellipse(cx, cy + s * 0.55, s * 0.72, s * 0.22, 0, Math.PI, 0, true);
+  ctx.lineTo(cx + s * 0.72, cy - s * 0.05);
+  ctx.closePath();
+  ctx.fillStyle = "#E36F26";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - s * 0.08, s * 0.72, s * 0.28, 0, 0, Math.PI * 2);
+  fillStroke(ctx, "#F4A15A", "#C45A12");
+}
+
+function drawKafka(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number): void {
+  const bar = (oy: number, color: string) => {
+    ctx.beginPath();
+    ctx.moveTo(cx - s * 0.85, cy + oy);
+    ctx.lineTo(cx + s * 0.55, cy + oy - s * 0.22);
+    ctx.lineTo(cx + s * 0.85, cy + oy);
+    ctx.lineTo(cx - s * 0.55, cy + oy + s * 0.22);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  bar(s * 0.42, "#5C5856");
+  bar(0, "#8A8580");
+  bar(-s * 0.42, "#5C5856");
+  ctx.beginPath();
+  ctx.moveTo(cx + s * 0.05, cy - s * 0.72);
+  ctx.lineTo(cx + s * 0.55, cy - s * 0.28);
+  ctx.lineTo(cx + s * 0.18, cy - s * 0.18);
+  ctx.closePath();
+  ctx.fillStyle = "#E44D26";
+  ctx.fill();
+}
+
+function drawFcm(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number): void {
+  const tri = (sc: number, color: string) => {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - s * sc);
+    ctx.lineTo(cx + s * sc * 0.92, cy + s * sc * 0.78);
+    ctx.lineTo(cx - s * sc * 0.92, cy + s * sc * 0.78);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  tri(1, "#FFCA28");
+  tri(0.62, "#FFA000");
+  tri(0.32, "#FF6F00");
 }
 
 function drawAlibaba(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number): void {

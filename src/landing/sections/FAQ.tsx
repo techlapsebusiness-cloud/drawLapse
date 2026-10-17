@@ -3,40 +3,40 @@ import { Reveal } from "../reveal";
 
 const FAQS = [
   {
-    q: "Is my work stored on your servers?",
-    a: "No. Autosave uses IndexedDB in this browser. You can also save and open JSON files on disk. Nothing is uploaded.",
+    q: "Why do I need an account?",
+    a: "Sign in with Google to open the canvas. Your drawings never leave your device — the account exists only to carry your subscription across devices.",
   },
   {
-    q: "Do I need an account?",
-    a: "No — including for Pro. Purchase issues a licence key. The app checks the signature on this machine. There is no login.",
+    q: "Is my work stored on your servers?",
+    a: "No. Autosave uses IndexedDB in this browser. You can also save and open JSON files on disk. Drawings are never uploaded.",
   },
   {
     q: "What happens to my drawings if I stop paying?",
-    a: "They stay on your machine. The app still opens local JSON. Video export returns to Free limits: 720p, 4 seconds, watermarked.",
+    a: "They are local JSON. They stay yours. The app keeps opening them. Video export returns to Free limits: 720p, 4 seconds, watermarked.",
   },
   {
     q: "Is this Excalidraw?",
-    a: "No. The canvas engine is custom. The only Excalidraw-related dependency is the laser-pointer library for the fading red trail.",
+    a: "No. The canvas engine is custom. It is not Excalidraw, not Excalidraw-based, and not a tldraw fork. The only Excalidraw-related dependency is the laser-pointer library for the fading red trail.",
   },
   {
-    q: "What does “replay” mean?",
-    a: "A looping video of the live diagram — particles, stamps, and logos still in motion. It is not a recording of your drawing strokes, and it is not hosted video.",
+    q: 'What does "replay" mean?',
+    a: "A looping video of the live diagram — particles, stamps, and logos still in motion. It is not stroke-by-stroke playback, a timeline editor, or hosted video.",
   },
   {
     q: "Can I use exported videos commercially?",
     a: "Yes. The file is yours. Page exports still include the Techlapse footer. Free video carries a watermark; Pro does not.",
   },
   {
-    q: "Does it work offline?",
-    a: "Yes, after the app has loaded. Drawing, live motion, save, and video encode all run in the browser. The licence check does not need the network.",
-  },
-  {
     q: "Is there collaboration?",
-    a: "No. Not planned for 1.x.",
+    a: "No. There is no multiplayer, no cloud sync, and no share link.",
   },
   {
-    q: "Do I need the network to use Pro?",
-    a: "No. The key is validated offline against a signed payload. The app does not phone home to stay unlocked.",
+    q: "Do you store my card details?",
+    a: "No. We never see your card details. Payment goes through the checkout provider. drawLapse stores subscription status, not card numbers.",
+  },
+  {
+    q: "Is there a template library?",
+    a: "No. You draw or stamp the diagram on the canvas.",
   },
 ] as const;
 

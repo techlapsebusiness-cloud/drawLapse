@@ -122,8 +122,9 @@ export function paintVideoFrame(canvas: HTMLCanvasElement, settings: VideoExport
       pixelRatio: 1,
       grid: false,
       selection: false,
+      pathFocus: false,
     });
-    drawLive(ctx, tMs);
+    drawLive(ctx, tMs, undefined, { pathFocus: false });
   });
   ctx.restore();
   if (settings.watermark) {

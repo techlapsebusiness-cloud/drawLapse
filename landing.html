@@ -9,38 +9,43 @@
     <meta name="theme-color" content="#1a1916" />
     <meta name="color-scheme" content="dark" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>drawLapse — live diagrams you can replay</title>
+    <title>Architecture diagrams that move — drawLapse</title>
     <meta
       name="description"
-      content="An infinite, local-first canvas whose diagrams move — and export as a looping video replay."
+      content="Export an animated architecture diagram as a looping video. Particles travel the connectors. Sign in with Google — drawings stay on your device."
     />
     <!-- Canonical is the public origin + /. Do not use href="/" here — Vite treats it as a directory. -->
-    <link rel="preload" as="image" href="/hero-poster.svg" fetchpriority="high" />
+    <link rel="canonical" href="https://drawlapse.web.app/" />
+    <link rel="preload" as="image" href="/hero-poster.webp" media="(min-width: 600px)" fetchpriority="high" />
+    <link rel="preload" as="image" href="/hero-poster-mobile.webp" media="(max-width: 599px)" fetchpriority="high" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="drawLapse" />
+    <meta property="og:title" content="Architecture diagrams that move — drawLapse" />
     <meta
       property="og:description"
-      content="Sketch freely. Diagram systems. Watch them move. Replay them as video."
+      content="Export an animated architecture diagram as a looping video. Particles travel the connectors. Sign in with Google — drawings stay on your device."
     />
-    <!-- TODO: add public/og.png at 1200×630. Do not ship a forgotten placeholder. -->
-    <meta property="og:image" content="/og.png" />
+    <meta property="og:url" content="https://drawlapse.web.app/" />
+    <meta property="og:image" content="https://drawlapse.web.app/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="drawLapse" />
+    <meta name="twitter:title" content="Architecture diagrams that move — drawLapse" />
     <meta
       name="twitter:description"
-      content="Sketch freely. Diagram systems. Watch them move. Replay them as video."
+      content="Export an animated architecture diagram as a looping video. Particles travel the connectors. Sign in with Google — drawings stay on your device."
     />
-    <meta name="twitter:image" content="/og.png" />
+    <meta name="twitter:image" content="https://drawlapse.web.app/og.png" />
   </head>
   <body>
     <div id="root">
-      <img
-        src="/hero-poster.svg"
-        alt="Architecture diagram: Client to API Gateway to Server to Postgres, with Redis and Stripe."
-        width="960"
-        height="540"
-        fetchpriority="high"
-      />
+      <picture>
+        <source media="(max-width: 599px)" srcset="/hero-poster-mobile.webp" type="image/webp" />
+        <img
+          src="/hero-poster.webp"
+          alt="Architecture diagram: phone clients through a load balancer and chat gateway to Kafka, Cassandra, and FCM."
+          width="960"
+          height="540"
+          fetchpriority="high"
+        />
+      </picture>
     </div>
     <script type="module" src="/src/landing/main.tsx"></script>
   </body>

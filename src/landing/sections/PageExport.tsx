@@ -7,8 +7,9 @@ export function PageExport() {
         <p className="kicker">Page export</p>
         <h2>Still frames when you need a document.</h2>
         <p>
-          Print, PNG, JPEG, and PDF are secondary. The motion story is video replay. Images keep
-          the current canvas theme. Print and PDF use a white page. Footer is always included.
+          Print, PNG, JPEG, and PDF are secondary. The motion story is video replay. Images keep the
+          current canvas theme. Print and PDF use a white page. Footer is always included: Made with
+          love by Techlapse.
         </p>
         <Reveal className="grid exportGrid">
           <div className="card">
@@ -28,6 +29,11 @@ export function PageExport() {
             <span>White page + footer</span>
           </div>
         </Reveal>
+        <p>
+          <a href="/learn/page-export">Learn: page export</a>
+          {" · "}
+          <a href="/learn/print-pdf">print and PDF</a>
+        </p>
       </div>
     </section>
   );

@@ -6,39 +6,44 @@
       "label": "Shipped in 1.0",
       "items": [
         {
-          "title": "Infinite canvas",
-          "detail": "Pan and zoom, Night paper, local scene.",
-          "learn": ""
-        },
-        {
-          "title": "Sketch tools",
-          "detail": "Pencil, rough shapes, notes, frames, stroke recognition.",
-          "learn": ""
-        },
-        {
-          "title": "Architecture stamps",
-          "detail": "60+ compute, cloud, cache, database, and payment components.",
-          "learn": ""
-        },
-        {
           "title": "Live diagrams",
-          "detail": "Flow particles, per-kind stamp motion, provider logo animation.",
+          "detail": "Flow particles at about 86 world units per second, per-kind stamp motion, provider-logo animation on a live layer.",
           "learn": "play-live-diagram"
         },
         {
-          "title": "Video replay export",
-          "detail": "Client-side MP4/WebM loop of the live layer.",
-          "learn": "what-replay-is-not"
+          "title": "Video replay",
+          "detail": "Client-side looping MP4 or WebM of that same live renderer. Not stroke history, not hosted video.",
+          "learn": "export-replay"
+        },
+        {
+          "title": "Sketch and Arch",
+          "detail": "Dual modes. Pencil with pressure and tilt. 60+ architecture stamps drawn in-canvas.",
+          "learn": "arch-mode"
+        },
+        {
+          "title": "Connectors",
+          "detail": "Bind to shapes. Straight, Curve, and Z routes. Mid-connector labels.",
+          "learn": "draw-connector"
+        },
+        {
+          "title": "Stroke recognition",
+          "detail": "After a stroke commits, a closed loop may become a shape; a stroke between shapes may become a connector.",
+          "learn": "stroke-recognition"
+        },
+        {
+          "title": "Laser and search",
+          "detail": "Red trail that fades and is not saved. Find label or note across the canvas.",
+          "learn": "laser-pointer"
         },
         {
           "title": "Page export",
-          "detail": "Print, PNG, JPEG, PDF.",
-          "learn": ""
+          "detail": "Print, PNG, JPEG, PDF. Images keep Night. Print and PDF use a white page.",
+          "learn": "page-export"
         },
         {
-          "title": "Local-first files",
-          "detail": "IndexedDB autosave and JSON save/open. No account.",
-          "learn": ""
+          "title": "Files on this device",
+          "detail": "IndexedDB autosave and JSON save/open. Drawings stay on your device.",
+          "learn": "saved-locally"
         }
       ]
     },
@@ -48,7 +53,7 @@
       "items": [
         {
           "title": "TODO",
-          "detail": "Maintainer: add the next concrete slice. No dates.",
+          "detail": "Placeholder. Maintainer: add the next concrete slice. No dates.",
           "learn": ""
         }
       ]
@@ -59,7 +64,7 @@
       "items": [
         {
           "title": "TODO",
-          "detail": "Maintainer: list uncertain ideas only. Not a commitment.",
+          "detail": "Placeholder. Maintainer: list uncertain ideas only. Not a commitment. No dates.",
           "learn": ""
         }
       ]

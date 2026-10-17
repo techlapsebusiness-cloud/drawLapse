@@ -1,11 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { initFirebase } from "../firebase";
 import { MarketingShell } from "../landing/chrome";
 import "../landing/landing.css";
 import { LessonDemo, type LessonDemoData } from "./demos/LessonDemo";
-
-initFirebase();
+import { SITE_ORIGIN } from "../site";
 
 type LessonView = {
   title: string;
@@ -32,6 +30,19 @@ function readLesson(): LessonView | null {
 function LessonPage() {
   const lesson = readLesson();
   if (!lesson) return <p>Lesson missing.</p>;
+  const breadcrumb = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Learn", item: `${SITE_ORIGIN}/learn` },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: lesson.title,
+        item: `${SITE_ORIGIN}/learn/${lesson.slug}`,
+      },
+    ],
+  };
   return (
     <MarketingShell>
       <article className="lessonHead">
@@ -61,6 +72,7 @@ function LessonPage() {
           )}
         </div>
       </article>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }} />
     </MarketingShell>
   );
 }

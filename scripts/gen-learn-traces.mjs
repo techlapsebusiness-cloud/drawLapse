@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, copyFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -246,7 +246,7 @@ const traces = {
   ]),
 };
 
-copyFileSync(join(root, "src/landing/demo-scene.json"), join(sceneDir, "arch-overview.json"));
+// Learn keeps its own compact overview; the marketing hero scene is 20 stamps.
 
 const stampLibrary = {
   version: 1,

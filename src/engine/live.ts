@@ -4,6 +4,12 @@ import { scheduleFrame } from "./frame";
 import { rotationOf } from "./geom";
 import { bboxIntersectsView } from "./camera";
 import { flowRadius } from "./mark";
+import {
+  PATH_FOCUS_OFF_OPACITY,
+  PATH_FOCUS_PARTICLE_SCALE,
+  pathFocusMode,
+  withPathFocusDraw,
+} from "./pathFocus";
 import { scene } from "./scene";
 import { shapeCenter } from "./shapes";
 import { seedFromId } from "./theme";
@@ -131,22 +137,24 @@ function drawFlow(
   color: string,
   size: number,
   tMs: number,
+  scale = 1,
 ): void {
   const len = polylineLength(pts);
   if (len < 16) return;
   const n = pillCount(len);
   const spacing = len / n;
   const offset = (tMs / 1000) * FLOW_SPEED;
-  const r = flowRadius(size);
+  const r = flowRadius(size) * scale;
+  const alpha = scale;
   for (let i = 0; i < n; i++) {
     const p = pointAlongPolyline(pts, offset + i * spacing);
     if (!p) continue;
     ctx.beginPath();
-    ctx.fillStyle = withAlpha(color, 0.2);
+    ctx.fillStyle = withAlpha(color, 0.2 * alpha);
     ctx.arc(p.x, p.y, r * 1.75, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.fillStyle = withAlpha(color, 0.92);
+    ctx.fillStyle = withAlpha(color, 0.92 * alpha);
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
     ctx.fill();
   }
@@ -183,37 +191,47 @@ export function drawLive(
   ctx: CanvasRenderingContext2D,
   tMs: number,
   view?: readonly [number, number, number, number],
+  opts?: { pathFocus?: boolean },
 ): void {
-  const visible = (bbox: readonly [number, number, number, number] | null): boolean =>
-    !view || (bbox !== null && bboxIntersectsView(bbox, view));
-  ctx.save();
-  for (const connector of scene.connectors) {
-    if (!visible(connectorBbox(connector))) continue;
-    const pts = connectorPath(connector);
-    if (!pts) continue;
-    drawFlow(ctx, pts, connector.color, connector.size, tMs);
-  }
-  for (const shape of scene.shapes) {
-    if (view && !bboxIntersectsView(shape.bbox, view)) continue;
-    if (shape.kind === "arrow") {
-      const pts = arrowShapePath(shape);
-      const flow = (): void => drawFlow(ctx, pts, shape.color, shape.size, tMs);
-      const angle = rotationOf(shape);
-      if (angle !== 0) {
-        const c = shapeCenter(shape);
-        ctx.save();
-        ctx.translate(c.x, c.y);
-        ctx.rotate(angle);
-        ctx.translate(-c.x, -c.y);
-        flow();
-        ctx.restore();
-      } else {
-        flow();
-      }
-    } else if (shape.kind === "stamp") {
-      if (shape.stampStyle === "arch") drawArchLive(ctx, shape, tMs);
-      else drawStampPulse(ctx, shape, tMs);
+  withPathFocusDraw(opts?.pathFocus !== false, () => {
+    const visible = (bbox: readonly [number, number, number, number] | null): boolean =>
+      !view || (bbox !== null && bboxIntersectsView(bbox, view));
+    ctx.save();
+    for (const connector of scene.connectors) {
+      if (!visible(connectorBbox(connector))) continue;
+      const pts = connectorPath(connector);
+      if (!pts) continue;
+      const mode = pathFocusMode("connector", connector.id);
+      const scale = mode === "off" ? PATH_FOCUS_PARTICLE_SCALE : 1;
+      drawFlow(ctx, pts, connector.color, connector.size, tMs, scale);
     }
-  }
-  ctx.restore();
+    for (const shape of scene.shapes) {
+      if (view && !bboxIntersectsView(shape.bbox, view)) continue;
+      const mode = pathFocusMode("shape", shape.id);
+      if (shape.kind === "arrow") {
+        const pts = arrowShapePath(shape);
+        const scale = mode === "off" ? PATH_FOCUS_PARTICLE_SCALE : 1;
+        const flow = (): void => drawFlow(ctx, pts, shape.color, shape.size, tMs, scale);
+        const angle = rotationOf(shape);
+        if (angle !== 0) {
+          const c = shapeCenter(shape);
+          ctx.save();
+          ctx.translate(c.x, c.y);
+          ctx.rotate(angle);
+          ctx.translate(-c.x, -c.y);
+          flow();
+          ctx.restore();
+        } else {
+          flow();
+        }
+      } else if (shape.kind === "stamp") {
+        ctx.save();
+        if (mode === "off") ctx.globalAlpha *= PATH_FOCUS_OFF_OPACITY;
+        if (shape.stampStyle === "arch") drawArchLive(ctx, shape, tMs);
+        else drawStampPulse(ctx, shape, tMs);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  });
 }

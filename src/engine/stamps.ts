@@ -28,6 +28,7 @@ export const ARCH_STAMP_GROUPS: readonly ArchStampGroup[] = [
       { id: "workers", label: "Workers" },
       { id: "function", label: "Function" },
       { id: "queue", label: "Queue" },
+      { id: "kafka", label: "Kafka" },
       { id: "storage", label: "Storage" },
       { id: "eventBus", label: "Event Bus" },
       { id: "users", label: "Users" },
@@ -35,6 +36,7 @@ export const ARCH_STAMP_GROUPS: readonly ArchStampGroup[] = [
       { id: "inventory", label: "Inventory" },
       { id: "auth", label: "Auth" },
       { id: "monitor", label: "Monitor" },
+      { id: "fcm", label: "FCM" },
     ],
   },
   {
@@ -43,6 +45,7 @@ export const ARCH_STAMP_GROUPS: readonly ArchStampGroup[] = [
     items: [
       { id: "cloud", label: "Cloud" },
       { id: "aws", label: "AWS" },
+      { id: "s3", label: "S3" },
       { id: "azure", label: "Azure" },
       { id: "gcp", label: "GCP" },
       { id: "cloudflare", label: "Cloudflare" },

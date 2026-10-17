@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { applyStyleToSelection, selectedConnectors, selectedShapes } from "../engine/selection";
 import { getSelectionEpoch, subscribeSelection } from "../engine/scene";
 import type { Tool } from "../engine/types";
-import { INK_COLORS, NIB_SIZES, STAMPS, useUI } from "./store";
+import { INK_COLORS, NIB_SIZES, SMOOTHNESS_LEVELS, STAMPS, useUI } from "./store";
 import styles from "./Toolbar.module.css";
 
 function inspectSelection() {
@@ -34,12 +34,14 @@ export function ToolOptions() {
   const tool = useUI((s) => s.tool);
   const color = useUI((s) => s.color);
   const nibSize = useUI((s) => s.nibSize);
+  const smoothness = useUI((s) => s.smoothness);
   const pendingImage = useUI((s) => s.pendingImage);
   const drawMode = useUI((s) => s.drawMode);
   const selectMode = useUI((s) => s.selectMode);
   const stamp = useUI((s) => s.stamp);
   const setColor = useUI((s) => s.setColor);
   const setNibSize = useUI((s) => s.setNibSize);
+  const setSmoothness = useUI((s) => s.setSmoothness);
   const setStamp = useUI((s) => s.setStamp);
   const selection = inspectSelection();
   const showPen = tool === "pen";
@@ -62,7 +64,8 @@ export function ToolOptions() {
   };
 
   const colors = inkColors();
-  const strokeSizes = showPen ? NIB_SIZES.slice(-3) : NIB_SIZES;
+  const hasPeek = showInk || showLaser || showImage || tool === "select";
+  if (!hasPeek) return null;
 
   return (
     <div className={styles.peekBody}>
@@ -83,7 +86,7 @@ export function ToolOptions() {
             ))}
           </div>
           <div className={styles.panelRow} role="group" aria-label="Stroke width">
-            {strokeSizes.map((nib) => (
+            {NIB_SIZES.map((nib) => (
               <button
                 key={nib.size}
                 type="button"
@@ -100,6 +103,22 @@ export function ToolOptions() {
               </button>
             ))}
           </div>
+          {showPen ? (
+            <div className={styles.panelRow} role="group" aria-label="Smoothness">
+              {SMOOTHNESS_LEVELS.map((level) => (
+                <button
+                  key={level.value}
+                  type="button"
+                  className={styles.segBtn}
+                  aria-pressed={smoothness === level.value}
+                  title={level.label}
+                  onClick={() => setSmoothness(level.value)}
+                >
+                  {level.short}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </>
       ) : showLaser ? (
         <p className={styles.sideHint}>Hold and drag — the red trail fades, nothing is saved</p>

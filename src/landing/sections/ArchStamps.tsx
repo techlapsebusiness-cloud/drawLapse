@@ -4,11 +4,11 @@ const GROUPS = [
   {
     title: "Compute",
     items:
-      "Client, Laptop, Phone, CDN, API Gateway, Load Balancer, Server, Workers, Function, Queue, Storage, Event Bus, Users, Orders, Inventory, Auth, Monitor",
+      "Client, Laptop, Phone, CDN, API Gateway, Load Balancer, Server, Workers, Function, Queue, Kafka, Storage, Event Bus, Users, Orders, Inventory, Auth, Monitor, FCM",
   },
   {
     title: "Cloud",
-    items: "Cloud, AWS, Azure, GCP, Cloudflare, Oracle Cloud, DigitalOcean, Alibaba",
+    items: "Cloud, AWS, S3, Azure, GCP, Cloudflare, Oracle Cloud, DigitalOcean, Alibaba",
   },
   {
     title: "Cache",
@@ -34,7 +34,8 @@ export function ArchStamps() {
         <h2>60+ components, drawn in-canvas.</h2>
         <p>
           Architecture mode is a click-to-place palette. Provider logos — AWS, Stripe, Postgres, and
-          the rest — are drawn by the engine, not loaded as image files.
+          the rest — are drawn by the engine, not loaded as image files. Each kind has its own motion
+          on the live layer.
         </p>
         <p>Click a component, then click once to place it.</p>
         <Reveal className="groups">
@@ -45,6 +46,11 @@ export function ArchStamps() {
             </div>
           ))}
         </Reveal>
+        <p>
+          <a href="/learn/arch-mode">Learn: Architecture mode</a>
+          {" · "}
+          <a href="/learn/stamp-library">stamp library</a>
+        </p>
       </div>
     </section>
   );

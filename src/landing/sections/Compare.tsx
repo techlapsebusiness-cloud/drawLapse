@@ -7,7 +7,7 @@ const ROWS = [
   { label: "Local save, JSON files, autosave", free: "Yes", pro: "Yes" },
   { label: "Video replay", free: "720p, 4s, watermark", pro: "1080p and 1080×1080, up to 8s" },
   { label: "Watermark", free: "On video", pro: "None" },
-  { label: "Licence", free: "No account", pro: "Key on this machine — no login" },
+  { label: "Account", free: "Google sign-in. Drawings stay on your device.", pro: "Same account carries Pro" },
 ] as const;
 
 export function Compare() {

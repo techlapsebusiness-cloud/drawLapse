@@ -12,6 +12,12 @@ dist
 dist-ssr
 *.local
 learn/*.html
+go/*.html
+legal/*.html
+/privacy.html
+/terms.html
+/refunds.html
+/contact.html
 .firebase
 firebase-debug.log
 firebase-debug.*.log

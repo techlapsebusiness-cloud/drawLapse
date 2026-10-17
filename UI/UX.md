@@ -55,7 +55,7 @@ Do not merge landing density into the canvas, or canvas toolbars onto the landin
 6. **Hand-drawn on the board, crisp in the chrome.** Rough.js wobble is for shapes on paper. Toolbar icons are clean 24×24 strokes, ~1.7px, round caps.
 7. **Arch vs Sketch is a mode, not a skin.** Switching mode changes the side panel content, not the whole palette.
 8. **Local-first honesty.** No avatar, no “share,” no cloud glyph. File actions are Save / Open JSON. Dirty state is `Save •`.
-9. **Motion is for the diagram, not the chrome.** Live particles belong on arrows and stamps. UI may fade/slide 150–200ms. No bounce, no springy docks, no glow pulse on buttons. Honor `prefers-reduced-motion`.
+9. **Motion is for the diagram, not the chrome.** Live particles belong on arrows and stamps. UI may fade/slide 150–200ms. The floating radial bloom is the one chrome exception: a compositor `linear()` spring (k=420, c=26, ζ≈0.63, ~7.6% overshoot, ~310ms to 2%). No bounce on docks, no glow pulse on buttons. Honor `prefers-reduced-motion` with 120ms fades and no overshoot.
 10. **Fit a 13-inch laptop and an iPad.** If the dock wraps or collides with the selection bar, that is a bug, not a “mobile version.”
 
 ---
@@ -430,5 +430,5 @@ In-app: grotesque, 12px panels, 36px icon buttons, floating dock
 Landing: same Night, serif headlines, 20px cards, pill CTAs
 
 Lead with Play live diagram + Export video
-No accounts, no share, no theme picker, no Excalidraw clone chrome
+Google sign-in to open the canvas. No share, no theme picker, no Excalidraw clone chrome
 ```

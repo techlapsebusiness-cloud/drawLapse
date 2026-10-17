@@ -157,85 +157,6 @@
   text-overflow: ellipsis;
 }
 
-.help {
-  width: min(720px, 100%);
-  max-height: min(52vh, 420px);
-  overflow: auto;
-  padding: 12px 14px 14px;
-  background: var(--ui);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  color: var(--ink);
-  font: 12px/1.4 ui-sans-serif, system-ui, sans-serif;
-}
-
-.helpHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.helpClose {
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--paper);
-  color: var(--muted);
-  font: 11px/1 ui-sans-serif, system-ui, sans-serif;
-  cursor: pointer;
-}
-
-.helpGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px 18px;
-}
-
-.helpGrid h3 {
-  margin: 0 0 6px;
-  font: 600 11px/1 ui-sans-serif, system-ui, sans-serif;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.helpGrid ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.helpGrid li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 22px;
-}
-
-.helpKeys {
-  display: flex;
-  gap: 4px;
-  flex: 0 0 auto;
-}
-
-.helpKeys kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  padding: 1px 5px;
-  border: 1px solid var(--border);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  background: var(--paper);
-  color: var(--ink);
-  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
 .bar {
   display: flex;
   align-items: center;
@@ -513,26 +434,6 @@
   box-shadow: 0 0 0 1.5px var(--accent);
 }
 
-.bottomStack {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: env(safe-area-inset-bottom, 0px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: auto;
-  max-width: none;
-  z-index: 2;
-  padding-bottom: 10px;
-  pointer-events: none;
-}
-
-.bottomStack > * {
-  pointer-events: auto;
-}
-
 .archDock {
   display: flex;
   flex-direction: column;
@@ -772,6 +673,11 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: 8px 10px;
+  max-width: calc(100vw - 16px);
+  padding: 6px 10px;
+  background: var(--ui);
+  border: 1px solid var(--border);
+  border-radius: 12px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -952,10 +858,5 @@
 @media (max-height: 560px) {
   .hint {
     display: none;
-  }
-
-  .bottomStack {
-    gap: 6px;
-    padding-bottom: 6px;
   }
 }

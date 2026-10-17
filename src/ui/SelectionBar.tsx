@@ -4,6 +4,7 @@ import { bringForward, sendBack } from "../engine/layout";
 import {
   applyStyleToSelection,
   deleteHandlePos,
+  editHandlePos,
   rotateHandlePos,
   selectedConnectors,
   selectedShapes,
@@ -13,7 +14,7 @@ import {
 import { getCameraEpoch, getSelectionEpoch, scene, subscribeCamera, subscribeSelection } from "../engine/scene";
 import { isTextStyleHost, isTextEditing, resolveTextStyle, TEXT_SIZE_PRESETS } from "../engine/text";
 import type { TextAlign, TextList, TextStyle } from "../engine/types";
-import { chromeBottomPx } from "./chromeLayout";
+import { chromeBottomPx, getChromeBottomEpoch, subscribeChromeBottom } from "./chromeLayout";
 import { INK_COLORS, NIB_SIZES, useUI } from "./store";
 import { modKey } from "../shortcuts";
 import styles from "./SelectionBar.module.css";
@@ -63,7 +64,8 @@ function readAnchor(): Anchor | null {
   const frame = selectionFrame(scale);
   if (!frame) return null;
   const del = deleteHandlePos(frame, scale);
-  const below = toScreen(del.x, del.y);
+  const edit = editHandlePos(frame, scale);
+  const below = toScreen((del.x + edit.x) / 2, (del.y + edit.y) / 2);
   const viewH = window.innerHeight;
   const floor = chromeBottomPx();
   const flip = below.y > viewH - floor;
@@ -179,6 +181,7 @@ function LayerBackIcon() {
 export function SelectionBar({ floating = true }: { floating?: boolean }) {
   useSyncExternalStore(subscribeSelection, getSelectionEpoch, getSelectionEpoch);
   useSyncExternalStore(subscribeCamera, getCameraEpoch, getCameraEpoch);
+  useSyncExternalStore(subscribeChromeBottom, getChromeBottomEpoch, getChromeBottomEpoch);
   const setColor = useUI((s) => s.setColor);
   const setNibSize = useUI((s) => s.setNibSize);
   const setFill = useUI((s) => s.setFill);
@@ -190,6 +193,7 @@ export function SelectionBar({ floating = true }: { floating?: boolean }) {
   const connectorDashed = useUI((s) => s.connectorDashed);
   const connectorRoute = useUI((s) => s.connectorRoute);
   const connectorEnds = useUI((s) => s.connectorEnds);
+  const editOpen = useUI((s) => s.selectionEditOpen);
   const info = inspect();
   const mod = modKey();
   const anchor = floating && info.count > 0 ? readAnchor() : null;
@@ -227,12 +231,9 @@ export function SelectionBar({ floating = true }: { floating?: boolean }) {
     el.style.transform = dx ? `${base} translateX(${dx}px)` : base;
   }, [anchor, floating]);
 
-  if (!isTextEditing()) return null;
-  if (!floating) {
-    if (info.count === 0) return null;
-  } else if (!anchor || info.count === 0) {
-    return null;
-  }
+  if (isTextEditing()) return null;
+  if (!editOpen || info.count === 0) return null;
+  if (floating && !anchor) return null;
 
   const inkColors = INK_COLORS.map((ink) =>
     ink.hex === "#000000" ? { hex: "#f0ece4", label: "White" } : ink,

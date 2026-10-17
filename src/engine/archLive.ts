@@ -212,6 +212,15 @@ function drawProviderLive(
     case "alibaba":
       travelSmile(ctx, cx, cy, s, t, 0.55, 1.05, "#FF6A00");
       break;
+    case "s3":
+      cubeFlash(ctx, cx, cy - s * 0.08, s * 0.55, t, "#F4A15A");
+      break;
+    case "kafka":
+      kafkaShuffle(ctx, cx, cy, s, t);
+      break;
+    case "fcm":
+      boltFlash(ctx, cx, cy, s, t, "#FFE082");
+      break;
     case "redis":
       redisBounce(ctx, cx, cy, s, t);
       break;
@@ -335,6 +344,12 @@ function cubeFlash(
   ctx.lineTo(cx - sc * 0.86, cy - sc * 0.5);
   ctx.closePath();
   ctx.fill();
+}
+
+function kafkaShuffle(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, t: number): void {
+  const u = frac(t, 0.85);
+  const x = cx - s * 0.7 + u * s * 1.4;
+  dot(ctx, x, cy, Math.max(2, s * 0.14), "#E44D26");
 }
 
 function paneCycle(

@@ -218,6 +218,7 @@ export function rasterizeScene(
       pixelRatio: 1,
       grid,
       selection: false,
+      pathFocus: false,
     });
   });
   return canvas;

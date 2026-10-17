@@ -1,0 +1,36 @@
+{
+  "desktop": {
+    "shapes": [
+      "s-phone",
+      "s-lb",
+      "s-chat",
+      "s-router",
+      "s-kafka",
+      "s-cass",
+      "s-notify",
+      "s-fcm"
+    ],
+    "connectors": [
+      "c-phone-lb",
+      "c-lb-chat",
+      "c-chat-router",
+      "c-router-kafka",
+      "c-kafka-cass",
+      "c-kafka-notify",
+      "c-notify-fcm"
+    ]
+  },
+  "mobile": {
+    "shapes": [
+      "s-phone",
+      "s-chat",
+      "s-kafka",
+      "s-cass"
+    ],
+    "connectors": [
+      "c-phone-chat",
+      "c-chat-kafka",
+      "c-kafka-cass"
+    ]
+  }
+}

@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, PreviewServer, ViteDevServer } from "vite";
+import { SITE_ORIGIN } from "./src/site.ts";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const contentDir = resolve(root, "src/content/learn");
@@ -147,7 +148,7 @@ function parseLesson(raw: string): LessonDoc {
   };
 }
 
-function parseFrontmatter(block: string): Record<string, unknown> {
+export function parseFrontmatter(block: string): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const lines = block.split("\n");
   let i = 0;
@@ -234,7 +235,7 @@ function parseShortcuts(value: unknown): LessonShortcut[] {
   return asStringList(value).map((keys) => ({ keys, action: "" }));
 }
 
-function mdToHtml(md: string): string {
+export function mdToHtml(md: string): string {
   const blocks = md.split(/\n{2,}/);
   return blocks
     .map((block) => {
@@ -257,7 +258,7 @@ function inline(text: string): string {
     .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 
-function escape(text: string): string {
+export function escape(text: string): string {
   return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -287,17 +288,21 @@ function head(title: string, description: string, path: string, canonical: strin
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="canonical" href="${escape(`https://drawlapse.web.app${canonical}`)}" />
+    <link rel="canonical" href="${escape(`${SITE_ORIGIN}${canonical}`)}" />
     <meta name="theme-color" content="#1a1916" />
     <meta name="color-scheme" content="dark" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${escape(title)}</title>
     <meta name="description" content="${escape(description)}" />
+    <meta property="og:type" content="article" />
     <meta property="og:title" content="${escape(title)}" />
     <meta property="og:description" content="${escape(description)}" />
-    <meta property="og:url" content="${escape(`https://drawlapse.web.app${canonical}`)}" />
-    <meta property="og:image" content="/og.png" />
+    <meta property="og:url" content="${escape(`${SITE_ORIGIN}${canonical}`)}" />
+    <meta property="og:image" content="${SITE_ORIGIN}/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escape(title)}" />
+    <meta name="twitter:description" content="${escape(description)}" />
+    <meta name="twitter:image" content="${SITE_ORIGIN}/og.png" />
     <script type="module" src="${path}"></script>
   </head>`;
 }

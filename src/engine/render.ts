@@ -1,10 +1,12 @@
 import getStroke from "perfect-freehand";
 import { getShapeById, markCameraChanged, markPaperDirty, scene } from "./scene";
 import { bboxIntersectsView, clampZoom, toWorld, viewWorldAabb } from "./camera";
+import { PATH_FOCUS_OFF_OPACITY, PATH_FOCUS_WASH, pathFocusMode, withPathFocusDraw } from "./pathFocus";
 import { rotationOf } from "./geom";
 import { shapeCenter } from "./recognize";
 import {
   deleteHandlePos,
+  editHandlePos,
   frameCorners,
   frameTopMid,
   isArrowLikeSelection,
@@ -24,7 +26,7 @@ import {
   textPad,
   textWrapWidth,
 } from "./text";
-import { freehandInput, liveInkPoints } from "./ink";
+import { freehandInput } from "./ink";
 import { drawArchCard, drawArchIcon } from "./archIcons";
 import { arrowShapePath, connectorBbox, connectorMid, connectorPath, migrateRoute, pruneConnectorCache } from "./connectors";
 import { isInteractHot, liveIdleMinMs, startFrameLoop } from "./frame";
@@ -41,9 +43,9 @@ const SMOOTHNESS_OPTS: Record<
   Smoothness,
   { smoothing: number; streamline: number }
 > = {
-  0: { smoothing: 0.35, streamline: 0.25 },
-  1: { smoothing: 0.65, streamline: 0.45 },
-  2: { smoothing: 0.85, streamline: 0.65 },
+  0: { smoothing: 0.32, streamline: 0.22 },
+  1: { smoothing: 0.42, streamline: 0.28 },
+  2: { smoothing: 0.62, streamline: 0.42 },
 };
 
 function polylineLength(points: readonly Point[]): number {
@@ -57,21 +59,20 @@ function polylineLength(points: readonly Point[]): number {
   return len;
 }
 
-function strokeOptions(size: number, finished: boolean, length: number) {
+function strokeOptions(size: number, _finished: boolean, length: number) {
   const level = useUI.getState().smoothness;
   const { smoothing, streamline } = SMOOTHNESS_OPTS[level];
-  const liveStreamline = finished ? streamline : Math.max(0.12, streamline - 0.2);
   const taperLimit = Math.max(0, length * 0.4);
   return {
     size,
     thinning: 0.62,
     smoothing,
-    streamline: liveStreamline,
+    streamline,
     easing: (t: number) => t,
-    start: { taper: Math.min(finished ? 6 : 2, taperLimit), cap: true },
-    end: { taper: Math.min(finished ? 14 : 8, taperLimit), cap: true },
+    start: { taper: Math.min(6, taperLimit), cap: true },
+    end: { taper: Math.min(14, taperLimit), cap: true },
     simulatePressure: false,
-    last: finished,
+    last: true,
   };
 }
 
@@ -149,16 +150,17 @@ export function startRenderer(
       drawPaper();
       scene.paperDirty = false;
     }
+    const inking = Boolean(scene.wetStroke);
     const laser = laserHasWork();
     const animate = liveHasWork();
-    if (animate || laser) {
+    if (!inking && (animate || laser)) {
       const paintLive =
         laser || isInteractHot(now) || now - lastLivePaint >= liveIdleMinMs();
       if (paintLive) {
         drawLiveLayer(now);
         lastLivePaint = now;
       }
-    } else {
+    } else if (!inking) {
       drawLiveLayer(now);
     }
     if (scene.wetDirty || wetOverlays()) {
@@ -256,46 +258,50 @@ export type PaintSceneOpts = {
   pixelRatio?: number;
   grid?: boolean;
   selection?: boolean;
+  /** When false, skip path-focus dimming (page/video export). */
+  pathFocus?: boolean;
 };
 
 /** Draw the scene in world space. Caller owns the canvas fill. */
 export function paintScene(ctx: CanvasRenderingContext2D, opts: PaintSceneOpts): void {
-  const pixelRatio = opts.pixelRatio ?? 1;
-  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  ctx.translate(opts.camera.x, opts.camera.y);
-  ctx.scale(opts.camera.scale, opts.camera.scale);
-  const view = viewWorldAabb(opts.viewWidth, opts.viewHeight, opts.camera);
-  beginRoughPaint(ctx);
-  try {
-    if (opts.grid) drawGrid(ctx, opts.camera, opts.viewWidth, opts.viewHeight);
-    for (const shape of scene.shapes) {
-      if (shape.kind !== "frame") continue;
-      if (!bboxIntersectsView(shape.bbox, view)) continue;
-      drawShape(ctx, shape);
+  withPathFocusDraw(opts.pathFocus !== false, () => {
+    const pixelRatio = opts.pixelRatio ?? 1;
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    ctx.translate(opts.camera.x, opts.camera.y);
+    ctx.scale(opts.camera.scale, opts.camera.scale);
+    const view = viewWorldAabb(opts.viewWidth, opts.viewHeight, opts.camera);
+    beginRoughPaint(ctx);
+    try {
+      if (opts.grid) drawGrid(ctx, opts.camera, opts.viewWidth, opts.viewHeight);
+      for (const shape of scene.shapes) {
+        if (shape.kind !== "frame") continue;
+        if (!bboxIntersectsView(shape.bbox, view)) continue;
+        drawShape(ctx, shape);
+      }
+      for (const shape of scene.shapes) {
+        if (shape.kind === "frame") continue;
+        if (!bboxIntersectsView(shape.bbox, view)) continue;
+        drawShape(ctx, shape);
+      }
+      for (const stroke of scene.strokes) {
+        if (!bboxIntersectsView(stroke.bbox, view)) continue;
+        drawStroke(ctx, stroke, true);
+      }
+      for (const connector of scene.connectors) {
+        const box = connectorBbox(connector);
+        if (box && !bboxIntersectsView(box, view)) continue;
+        drawConnector(ctx, connector);
+      }
+      if (opts.selection) {
+        const frame = selectionFrame(opts.camera.scale);
+        if (frame) drawSelection(ctx, frame);
+      }
+    } finally {
+      endRoughPaint();
+      pruneStrokeOutlineCache();
+      pruneConnectorCache();
     }
-    for (const shape of scene.shapes) {
-      if (shape.kind === "frame") continue;
-      if (!bboxIntersectsView(shape.bbox, view)) continue;
-      drawShape(ctx, shape);
-    }
-    for (const stroke of scene.strokes) {
-      if (!bboxIntersectsView(stroke.bbox, view)) continue;
-      drawStroke(ctx, stroke, true);
-    }
-    for (const connector of scene.connectors) {
-      const box = connectorBbox(connector);
-      if (box && !bboxIntersectsView(box, view)) continue;
-      drawConnector(ctx, connector);
-    }
-    if (opts.selection) {
-      const frame = selectionFrame(opts.camera.scale);
-      if (frame) drawSelection(ctx, frame);
-    }
-  } finally {
-    endRoughPaint();
-    pruneStrokeOutlineCache();
-    pruneConnectorCache();
-  }
+  });
 }
 
 function drawLiveLayer(now: number): void {
@@ -353,11 +359,7 @@ function drawWet(): void {
   const stroke = scene.wetStroke;
   if (stroke) {
     const predicted = scene.wetPredicted;
-    const live =
-      predicted.length > 0
-        ? { ...stroke, points: stroke.points.concat(predicted) }
-        : stroke;
-    drawStroke(ctx, live, false);
+    drawStroke(ctx, stroke, false);
     const tip = predicted[predicted.length - 1] ?? stroke.points[stroke.points.length - 1];
     if (tip) drawNibTip(ctx, tip, stroke.size, stroke.color);
   }
@@ -480,18 +482,18 @@ export function drawStroke(
   finished: boolean,
 ): void {
   if (stroke.points.length === 0) return;
+  const mode = pathFocusMode("stroke", stroke.id);
+  ctx.save();
+  if (mode === "off") ctx.globalAlpha *= PATH_FOCUS_OFF_OPACITY;
   const angle = rotationOf(stroke);
   if (angle !== 0) {
     const c = strokeCenter(stroke);
-    ctx.save();
     ctx.translate(c.x, c.y);
     ctx.rotate(angle);
     ctx.translate(-c.x, -c.y);
-    drawStrokeRaw(ctx, stroke, finished);
-    ctx.restore();
-    return;
   }
   drawStrokeRaw(ctx, stroke, finished);
+  ctx.restore();
 }
 
 function drawInkDot(ctx: CanvasRenderingContext2D, stroke: Stroke, tip: Point): void {
@@ -540,7 +542,7 @@ function drawStrokeRaw(
 ): void {
   if (stroke.points.length === 0) return;
 
-  const source = finished ? stroke.points : liveInkPoints(stroke.points);
+  const source = stroke.points;
   const tip = source[source.length - 1] ?? source[0];
   if (!tip) return;
   const length = polylineLength(source);
@@ -619,19 +621,26 @@ function fillForShape(shape: Shape): string | null {
   return hexTint(shape.color, 0.14);
 }
 
+function drawFocusWash(ctx: CanvasRenderingContext2D, shape: Shape): void {
+  const rect = shapeLocalRect(shape);
+  ctx.fillStyle = PATH_FOCUS_WASH;
+  ctx.fillRect(rect.cx - rect.w / 2, rect.cy - rect.h / 2, rect.w, rect.h);
+}
+
 function drawShape(ctx: CanvasRenderingContext2D, shape: Shape): void {
+  const mode = pathFocusMode("shape", shape.id);
+  ctx.save();
+  if (mode === "off") ctx.globalAlpha *= PATH_FOCUS_OFF_OPACITY;
   const angle = rotationOf(shape);
   if (angle !== 0) {
     const c = shapeCenter(shape);
-    ctx.save();
     ctx.translate(c.x, c.y);
     ctx.rotate(angle);
     ctx.translate(-c.x, -c.y);
-    drawShapeRaw(ctx, shape);
-    ctx.restore();
-    return;
   }
+  if (mode === "on") drawFocusWash(ctx, shape);
   drawShapeRaw(ctx, shape);
+  ctx.restore();
 }
 
 function drawShapeRaw(ctx: CanvasRenderingContext2D, shape: Shape): void {
@@ -1130,15 +1139,26 @@ function drawSelection(
   }
 
   const del = deleteHandlePos(frame, scale);
+  const edit = editHandlePos(frame, scale);
   const dr = 11 / scale;
-  ctx.beginPath();
-  ctx.arc(del.x, del.y, dr, 0, Math.PI * 2);
-  ctx.fillStyle = "#ffffff";
-  ctx.strokeStyle = "#c0392b";
-  ctx.lineWidth = 1.6 / scale;
-  ctx.fill();
-  ctx.stroke();
-  drawTrashIcon(ctx, del.x, del.y, scale);
+  const drawAction = (x: number, y: number, stroke: string, drawIcon: () => void, filled: boolean): void => {
+    ctx.beginPath();
+    ctx.arc(x, y, dr, 0, Math.PI * 2);
+    ctx.fillStyle = filled ? stroke : "#ffffff";
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.6 / scale;
+    ctx.fill();
+    ctx.stroke();
+    drawIcon();
+  };
+  drawAction(
+    edit.x,
+    edit.y,
+    "#6965db",
+    () => drawEditIcon(ctx, edit.x, edit.y, scale, useUI.getState().selectionEditOpen ? "#ffffff" : "#6965db"),
+    useUI.getState().selectionEditOpen,
+  );
+  drawAction(del.x, del.y, "#c0392b", () => drawTrashIcon(ctx, del.x, del.y, scale), false);
 
   const hint = scene.rotateHint;
   if (hint) {
@@ -1175,6 +1195,28 @@ function drawSelection(
 
   const bend = selectedBendHandle();
   if (bend) drawBendHandle(ctx, bend.x, bend.y, scale);
+  ctx.restore();
+}
+
+function drawEditIcon(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, color: string): void {
+  const u = 1 / scale;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.55 * u;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x - 3.6 * u, y + 4.2 * u);
+  ctx.lineTo(x - 4.2 * u, y + 1.2 * u);
+  ctx.lineTo(x + 2.4 * u, y - 5.4 * u);
+  ctx.lineTo(x + 5.4 * u, y - 2.4 * u);
+  ctx.lineTo(x - 1.2 * u, y + 4.2 * u);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + 0.6 * u, y - 3.6 * u);
+  ctx.lineTo(x + 3.6 * u, y - 0.6 * u);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -1243,6 +1285,9 @@ function drawLasso(ctx: CanvasRenderingContext2D, points: { x: number; y: number
 function drawConnector(ctx: CanvasRenderingContext2D, connector: Connector): void {
   const pts = connectorPath(connector);
   if (!pts) return;
+  const mode = pathFocusMode("connector", connector.id);
+  ctx.save();
+  if (mode === "off") ctx.globalAlpha *= PATH_FOCUS_OFF_OPACITY;
   const start = pts[0];
   const end = pts[pts.length - 1];
   const control =
@@ -1260,4 +1305,5 @@ function drawConnector(ctx: CanvasRenderingContext2D, connector: Connector): voi
     endArrow: connector.endArrow ?? "arrow",
     curveControl: control,
   });
+  ctx.restore();
 }

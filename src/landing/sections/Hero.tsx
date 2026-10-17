@@ -1,14 +1,27 @@
 import { HeroCanvas } from "../HeroCanvas";
+import { CanvasCta } from "../CanvasCta";
 import { Reveal } from "../reveal";
 
 const POSTER_ALT =
-  "Architecture diagram: Client to API Gateway to Server to Postgres, with Redis and Stripe.";
+  "Architecture diagram: phone clients through a load balancer and chat gateway to Kafka, Cassandra, and FCM.";
 
 const BENEFITS = [
-  { title: "Live motion", body: "Particles travel the arrows. Stamps blink, spin, and pulse on a live layer." },
-  { title: "Replay as video", body: "Export a looping MP4 of that same motion — no screen recording." },
-  { title: "60+ Arch stamps", body: "Cloud, compute, cache, database, and payments — drawn in-canvas." },
-  { title: "Local-first", body: "Autosave in this browser. JSON files on disk. No account." },
+  {
+    title: "Animated data flow",
+    body: "Particles travel the connectors at about 86 world units per second. Color matches the stroke.",
+  },
+  {
+    title: "Export as video",
+    body: "The same live renderer encodes a looping MP4 or WebM in the browser. No screen recording.",
+  },
+  {
+    title: "60+ Arch stamps",
+    body: "Cloud, compute, cache, database, and payments — drawn in-canvas, not loaded as images.",
+  },
+  {
+    title: "On this device",
+    body: "Your drawings stay on your device. The Google account carries the subscription, not the file.",
+  },
 ] as const;
 
 export function Hero() {
@@ -16,31 +29,30 @@ export function Hero() {
     <header className="hero">
       <div className="wrap heroCopy">
         <p className="kicker">drawLapse</p>
-        <h1>Sketch freely. Diagram systems. Watch them move. Replay them as video.</h1>
-        <p className="lede">
-          An infinite, local-first canvas whose diagrams move — and export as a looping video replay.
-        </p>
+        <h1>Architecture diagrams that move — and export as video.</h1>
+        <p className="lede">Sketch freely. Diagram systems. Watch them move. Replay them as video.</p>
         <div className="ctas heroCtas">
-          <a className="btn btnPrimary" href="/canvas">
-            Open the canvas
-          </a>
-          <a className="btn btnGhost" href="/canvas">
-            Export a replay
+          <CanvasCta className="btn btnPrimary">Open the canvas</CanvasCta>
+          <a className="btn btnGhost" href="/learn">
+            Learn
           </a>
         </div>
-        <p className="trust">No account. Saved on this device.</p>
+        <p className="trust">Your drawings stay on your device. Free plan, no card.</p>
       </div>
       <div className="wrap">
         <div className="stageGlow">
           <div className="stage">
-            <img
-              className="stagePoster"
-              src="/hero-poster.svg"
-              alt={POSTER_ALT}
-              width={960}
-              height={540}
-              fetchPriority="high"
-            />
+            <picture>
+              <source media="(max-width: 599px)" srcSet="/hero-poster-mobile.webp" type="image/webp" />
+              <img
+                className="stagePoster"
+                src="/hero-poster.webp"
+                alt={POSTER_ALT}
+                width={960}
+                height={540}
+                fetchPriority="high"
+              />
+            </picture>
             <HeroCanvas />
           </div>
         </div>

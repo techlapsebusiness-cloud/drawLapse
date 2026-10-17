@@ -7,10 +7,13 @@
     "dev": "vite --host",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "node --experimental-strip-types --test src/ui/radial/*.test.ts",
     "preview": "vite preview",
     "analyze": "ANALYZE=1 vite build",
     "hosting:prepare": "node scripts/firebase-hosting.mjs",
-    "deploy": "npm run build && npm run hosting:prepare && firebase deploy --only hosting"
+    "deploy": "npm run build && npm run hosting:prepare && firebase deploy --only hosting",
+    "hero:scene": "node scripts/dump-hero-scenes.mjs",
+    "hero:poster": "node scripts/hero-poster.mjs"
   },
   "dependencies": {
     "@excalidraw/laser-pointer": "^1.3.2",

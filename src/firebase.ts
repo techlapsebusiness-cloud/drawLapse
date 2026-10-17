@@ -1,5 +1,4 @@
-import { getApps, initializeApp } from "firebase/app";
-import { getAnalytics, isSupported } from "firebase/analytics";
+import { getApps, initializeApp, type FirebaseApp } from "firebase/app";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY ?? "AIzaSyADA77USJe-doI5ythDOMSBjnili-wtdhA",
@@ -11,9 +10,6 @@ const firebaseConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID ?? "G-X1DFY08YX6",
 };
 
-export function initFirebase(): void {
-  const app = getApps()[0] ?? initializeApp(firebaseConfig);
-  void isSupported().then((ok) => {
-    if (ok) getAnalytics(app);
-  });
+export function initFirebase(): FirebaseApp {
+  return getApps()[0] ?? initializeApp(firebaseConfig);
 }

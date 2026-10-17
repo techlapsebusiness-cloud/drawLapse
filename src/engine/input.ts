@@ -156,7 +156,7 @@ type Gesture =
   | {
       kind: "resize";
       pointerId: number;
-      handle: Exclude<Handle, "rotate" | "delete" | "bend">;
+      handle: Exclude<Handle, "rotate" | "delete" | "edit" | "bend">;
       startBox: { x: number; y: number; w: number; h: number };
       cx: number;
       cy: number;
@@ -262,6 +262,7 @@ export function placeArchStamp(kind: StampKind, wx: number, wy: number): void {
   markPaperDirty();
   useUI.getState().setStamp(kind);
   useUI.getState().setTool("select");
+  useUI.getState().collapseTransientPanel();
 }
 
 export type BindInputOpts = {
@@ -385,13 +386,14 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     }
     const raw = sampleFromPointer(event, sx, sy);
     const level = useUI.getState().smoothness;
-    stabilizer.configure(
-      level === 0 ? 2.5 : level === 1 ? 1.65 : 1.2,
-      level === 2 ? 0.016 : 0.03,
-    );
-    const filtered = stabilizer.filter(raw.x, raw.y, raw.t ?? performance.now());
     if (!scene.wetStroke) return;
-    scene.wetStroke.points.push({ ...raw, x: filtered.x, y: filtered.y });
+    if (level === 2) {
+      stabilizer.configure(1.2, 0.016);
+      const filtered = stabilizer.filter(raw.x, raw.y, raw.t ?? performance.now());
+      scene.wetStroke.points.push({ ...raw, x: filtered.x, y: filtered.y });
+    } else {
+      scene.wetStroke.points.push(raw);
+    }
     gesture.lastSx = sx;
     gesture.lastSy = sy;
     markWetDirty();
@@ -433,18 +435,21 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       return;
     }
     wet.bbox = computeBbox(wet.points, wet.size);
-    const item =
-      useUI.getState().tool === "pen"
-        ? ({ bucket: "strokes", value: wet } as const)
-        : classifyStroke(wet, scene.shapes);
+    const isPen = useUI.getState().tool === "pen";
+    const item = isPen
+      ? ({ bucket: "strokes", value: wet } as const)
+      : classifyStroke(wet, scene.shapes);
     if (item.bucket === "strokes") {
-      item.value.points = simplifyStrokePoints(item.value.points);
-      item.value.bbox = computeBbox(item.value.points, item.value.size);
+      if (!isPen) {
+        item.value.points = simplifyStrokePoints(item.value.points);
+        item.value.bbox = computeBbox(item.value.points, item.value.size);
+      }
       scene.strokes.push(item.value);
     } else if (item.bucket === "shapes") scene.shapes.push(item.value);
     else scene.connectors.push(item.value);
     pushOp({ type: "add", item });
     markPaperDirty();
+    if (isPen) useUI.getState().noteSessionStroke();
     gesture = { kind: "idle" };
   };
 
@@ -589,6 +594,11 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       deleteSelection();
       return true;
     }
+    if (handle === "edit" && scene.selectedIds.length > 0) {
+      const ui = useUI.getState();
+      ui.setSelectionEditOpen(!ui.selectionEditOpen);
+      return true;
+    }
     if (handle === "rotate" && scene.selectedIds.length > 0) {
       startRotate(wx, wy, pointerId);
       return true;
@@ -597,7 +607,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       startBend(wx, wy, pointerId);
       return true;
     }
-    if (handle && handle !== "rotate" && handle !== "delete" && handle !== "bend" && scene.selectedIds.length > 0) {
+    if (handle && handle !== "rotate" && handle !== "delete" && handle !== "edit" && handle !== "bend" && scene.selectedIds.length > 0) {
       startResize(handle, wx, wy, pointerId);
       return true;
     }
@@ -844,7 +854,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   };
 
   const startResize = (
-    handle: Exclude<Handle, "rotate" | "delete" | "bend">,
+    handle: Exclude<Handle, "rotate" | "delete" | "edit" | "bend">,
     wx: number,
     wy: number,
     pointerId: number,
@@ -1105,7 +1115,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       return;
     }
     const handle = handleAt(wx, wy, scene.camera.scale);
-    if (handle === "delete") {
+    if (handle === "delete" || handle === "edit") {
       el.style.cursor = "pointer";
       return;
     }
@@ -1128,6 +1138,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
 
   const onPointerDown = (event: PointerEvent): void => {
     if (event.target instanceof HTMLTextAreaElement) return;
+    if (event.target instanceof Element && event.target.closest("[data-ic-radial]")) return;
     if (event.target instanceof Element && event.target.closest("[data-selection-bar]")) return;
     if (isTextEditing()) commitTextEdit();
     noteInteraction();
@@ -1569,6 +1580,20 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       event.preventDefault();
       sendBack();
       return;
+    }
+
+    if (event.code === "Escape") {
+      const ui = useUI.getState();
+      if (ui.moreOpen) {
+        event.preventDefault();
+        ui.setMoreOpen(false);
+        return;
+      }
+      if (ui.radialOpen) {
+        event.preventDefault();
+        ui.setRadialOpen(false);
+        return;
+      }
     }
 
     if (useUI.getState().searchOpen && event.code === "Escape") {

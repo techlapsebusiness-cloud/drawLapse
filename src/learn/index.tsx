@@ -1,10 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { initFirebase } from "../firebase";
 import { MarketingShell } from "../landing/chrome";
 import "../landing/landing.css";
-
-initFirebase();
 
 type LessonCard = {
   title: string;

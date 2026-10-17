@@ -7,7 +7,13 @@
   },
   "overrides": [
     {
-      "files": ["src/landing/**/*.{ts,tsx}", "src/learn/**/*.{ts,tsx}", "src/content/**/*.{ts,tsx}"],
+      "files": [
+        "src/landing/**/*.{ts,tsx}",
+        "src/learn/**/*.{ts,tsx}",
+        "src/legal/**/*.{ts,tsx}",
+        "src/go/**/*.{ts,tsx}",
+        "src/content/**/*.{ts,tsx}"
+      ],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
@@ -15,7 +21,7 @@
             "patterns": [
               {
                 "group": ["**/engine", "**/engine/*", "**/engine/**"],
-                "message": "Landing must not import the canvas engine at module scope. Use the dynamic import() in HeroCanvas.tsx only."
+                "message": "Marketing, Learn, legal, and ad landing code must not import the canvas engine at module scope. Dynamic import() is allowed only in HeroCanvas.tsx."
               }
             ]
           }

@@ -5,17 +5,22 @@ export function LiveDiagrams() {
     <section className="section" id="live">
       <div className="wrap">
         <p className="kicker">Play live diagram</p>
-        <h2>The diagram is not a still picture.</h2>
+        <h2>Animated architecture diagrams on the canvas.</h2>
         <p>
-          Press Play live diagram and watch traffic move. Motion sits on its own live layer, separate
-          from committed paper and wet ink, so the drawing stays sharp while the system breathes.
+          Press <strong>Play live diagram</strong> and watch traffic move. Motion sits on its own live
+          layer, separate from committed paper and wet ink, so the drawing stays sharp while the
+          system runs.
+        </p>
+        <p>
+          This is how you show data flow in a diagram: the connectors carry the traffic. It is not a
+          recording of how you drew.
         </p>
         <Reveal className="grid motion">
           <div className="card">
             <strong>Connectors and arrows</strong>
             <span>
               Glowing flow particles travel the path at about 86 world units per second. Short paths
-              get 2 pills; medium 3; long 4. Color matches the stroke.
+              get 2 pills; medium 3; long 4. Color matches the stroke. Straight, Curve, and Z routes.
             </span>
           </div>
           <div className="card">
@@ -34,9 +39,16 @@ export function LiveDiagrams() {
           </div>
           <div className="card">
             <strong>Sketch stamps</strong>
-            <span>Soft elliptical pulse, phase unique per stamp. Pause when the tab is hidden.</span>
+            <span>
+              Soft elliptical pulse, phase unique per stamp. Animation pauses when the tab is hidden.
+            </span>
           </div>
         </Reveal>
+        <p>
+          <a href="/learn/play-live-diagram">Learn: play a live diagram</a>
+          {" · "}
+          <a href="/learn/flow-particles">flow particles</a>
+        </p>
       </div>
     </section>
   );

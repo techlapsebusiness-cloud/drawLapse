@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import type { CanvasDocument } from "../engine/persist";
-import demoScene from "./demo-scene.json";
+import demoDesktop from "./demo-scene.json";
+import demoMobile from "./demo-scene-mobile.json";
+import heroFocus from "./hero-focus.json";
+
+const COMPACT_MQ = "(max-width: 599px)";
+
+function isCompact(): boolean {
+  return window.matchMedia(COMPACT_MQ).matches || window.innerWidth < 600;
+}
 
 export function HeroCanvas() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -21,19 +28,28 @@ export function HeroCanvas() {
     let raf = 0;
     let running = false;
     let inView = false;
+    let compact = isCompact();
+    let fadeTimer = 0;
     let stopLiveVis: (() => void) | undefined;
 
     const boot = async (): Promise<void> => {
-      const [{ applyDocument }, { paintScene }, liveApi, { scene }, { fitToContent }] = await Promise.all([
-        import("../engine/persist"),
-        import("../engine/render"),
-        import("../engine/live"),
-        import("../engine/scene"),
-        import("../engine/camera"),
-      ]);
+      const [{ applyDocument }, { paintScene }, liveApi, { scene }, { fitToContent }, { setPathFocusIds }] =
+        await Promise.all([
+          import("../engine/persist"),
+          import("../engine/render"),
+          import("../engine/live"),
+          import("../engine/scene"),
+          import("../engine/camera"),
+          import("../engine/pathFocus"),
+        ]);
       if (cancelled) return;
 
-      applyDocument(demoScene as unknown as CanvasDocument);
+      const applyHero = (nextCompact: boolean): void => {
+        applyDocument((nextCompact ? demoMobile : demoDesktop) as never);
+        setPathFocusIds(nextCompact ? heroFocus.mobile : heroFocus.desktop);
+      };
+
+      applyHero(compact);
       liveApi.setLivePlaying(true);
       stopLiveVis = liveApi.bindLiveVisibility();
 
@@ -48,7 +64,7 @@ export function HeroCanvas() {
           canvas.style.width = `${cssW}px`;
           canvas.style.height = `${cssH}px`;
         }
-        fitToContent(cssW, cssH, 36);
+        fitToContent(cssW, cssH, compact ? 20 : 36);
         const ctx = paper.getContext("2d");
         if (!ctx) return;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -93,7 +109,23 @@ export function HeroCanvas() {
       };
 
       const onResize = (): void => {
-        if (running) paintPaper();
+        const next = isCompact();
+        if (next === compact) {
+          if (running) paintPaper();
+          return;
+        }
+        compact = next;
+        window.clearTimeout(fadeTimer);
+        setLive(false);
+        fadeTimer = window.setTimeout(() => {
+          if (cancelled) return;
+          applyHero(compact);
+          if (running || inView) {
+            if (!running && inView && !document.hidden) start();
+            else paintPaper();
+            setLive(true);
+          }
+        }, 200);
       };
 
       const io = new IntersectionObserver(
@@ -113,10 +145,15 @@ export function HeroCanvas() {
       document.addEventListener("visibilitychange", onVis);
       window.addEventListener("resize", onResize);
 
+      const mq = window.matchMedia(COMPACT_MQ);
+      mq.addEventListener("change", onResize);
+
       const dispose = (): void => {
         io.disconnect();
         document.removeEventListener("visibilitychange", onVis);
         window.removeEventListener("resize", onResize);
+        mq.removeEventListener("change", onResize);
+        window.clearTimeout(fadeTimer);
         stop();
         stopLiveVis?.();
         liveApi.setLivePlaying(false);

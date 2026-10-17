@@ -127,22 +127,6 @@ export function freehandInput(points: readonly Point[]): number[][] {
   return points.map((point, i) => [point.x, point.y, inkWidthPressure(points, i)]);
 }
 
-/** Keep the live tail dense; thin the settled body so long strokes stay cheap. */
-export function liveInkPoints(points: readonly Point[]): Point[] {
-  if (points.length <= 96) return [...points];
-  const tail = 64;
-  const head = points.slice(0, -tail);
-  const step = Math.max(2, Math.ceil(head.length / 72));
-  const thinned: Point[] = [];
-  for (let i = 0; i < head.length; i += step) {
-    const point = head[i];
-    if (point) thinned.push(point);
-  }
-  const lastHead = head[head.length - 1];
-  if (lastHead && thinned[thinned.length - 1] !== lastHead) thinned.push(lastHead);
-  return thinned.concat(points.slice(-tail));
-}
-
 function perpDist(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -190,8 +174,8 @@ function rdp(points: readonly Point[], epsilon: number): Point[] {
   return out;
 }
 
-/** Distance + Ramer–Douglas–Peucker. Wet ink stays dense; commit thins. */
-export function simplifyStrokePoints(points: readonly Point[], minDist = 1.6, epsilon = 1.15): Point[] {
+/** Distance + Ramer–Douglas–Peucker. Wet ink stays dense; commit thins lightly. */
+export function simplifyStrokePoints(points: readonly Point[], minDist = 1.0, epsilon = 0.7): Point[] {
   if (points.length <= 8) return [...points];
   const spaced: Point[] = [];
   const first = points[0];

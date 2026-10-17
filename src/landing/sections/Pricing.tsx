@@ -1,3 +1,4 @@
+import { CanvasCta } from "../CanvasCta";
 import { useState } from "react";
 import { Reveal } from "../reveal";
 
@@ -13,14 +14,26 @@ export function Pricing() {
         <p className="kicker">Pricing</p>
         <h2>Free is the tool. Pro is the output.</h2>
         <p>
-          The canvas, stamps, and live motion are free. Video replay encode runs on your machine, so
-          Pro pays for longer, cleaner exports — not a server.
+          The canvas, stamps, and live motion are free. Video replay encodes on your machine, so Pro
+          pays for longer, cleaner exports — not a server. Prices inclusive of GST.
         </p>
         <div className="priceToggle" role="group" aria-label="Billing period">
-          <button type="button" className="chip" data-on={!annual} onClick={() => setAnnual(false)}>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={!annual}
+            data-on={!annual}
+            onClick={() => setAnnual(false)}
+          >
             Monthly
           </button>
-          <button type="button" className="chip" data-on={annual} onClick={() => setAnnual(true)}>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={annual}
+            data-on={annual}
+            onClick={() => setAnnual(true)}
+          >
             Annual
           </button>
         </div>
@@ -28,20 +41,17 @@ export function Pricing() {
           <article className="priceCard">
             <h3>Free</h3>
             <p className="price">₹0</p>
-            <p className="priceNote">No account</p>
+            <p className="priceNote">Free plan, no card</p>
             <ul>
               <li>Infinite canvas, sketch, and all 60+ Arch stamps</li>
               <li>Live diagrams on the canvas</li>
               <li>PNG, JPEG, PDF, print</li>
-              <li>Local save, JSON files, autosave</li>
+              <li>JSON files and IndexedDB autosave</li>
               <li>Video replay: 720p, 4s, watermarked</li>
             </ul>
-            <a className="btn btnGhost" href="/canvas">
-              Open the canvas
-            </a>
+            <CanvasCta className="btn btnGhost">Open the canvas</CanvasCta>
           </article>
-          <article className="priceCard pricePro">
-            <p className="priceBadge">Pro output</p>
+          <article className="priceCard">
             <h3>Pro</h3>
             {annual ? (
               <>
@@ -54,7 +64,7 @@ export function Pricing() {
             ) : (
               <>
                 <p className="price">
-                  ₹{MONTHLY}
+                  ₹{MONTHLY.toLocaleString("en-IN")}
                   <span> / month</span>
                 </p>
                 <p className="priceNote">Inclusive of GST</p>
@@ -64,16 +74,13 @@ export function Pricing() {
               <li>Everything in Free</li>
               <li>Video replay: 1080p and 1080×1080, up to 8s</li>
               <li>No watermark</li>
-              <li>Licence key on this machine — no login</li>
+              <li>Google account carries the subscription. Drawings stay on your device.</li>
             </ul>
-            <a className="btn btnPrimary" href="/#get-pro">
-              Get Pro
-            </a>
+            <CanvasCta className="btn btnPrimary">Open the canvas</CanvasCta>
           </article>
         </Reveal>
         <p className="priceKeep">
-          If you stop paying, your files stay yours. They are local JSON. The app still opens them.
-          Video export returns to the Free limits.
+          If you stop paying, your files stay yours. They are local JSON. The app keeps opening them.
         </p>
       </div>
     </section>

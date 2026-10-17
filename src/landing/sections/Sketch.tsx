@@ -6,6 +6,10 @@ export function Sketch() {
       <div className="wrap">
         <p className="kicker">Sketch</p>
         <h2>Ink first. Shapes when you want them.</h2>
+        <p>
+          drawLapse is a custom canvas engine — not an Excalidraw fork and not a tldraw fork. Sketch
+          mode is the whiteboard: pencil, rough shapes, five stamps, and arrows that bind.
+        </p>
         <Reveal className="grid motion">
           <article className="card">
             <strong>Pressure and tilt</strong>
@@ -24,6 +28,11 @@ export function Sketch() {
             </span>
           </article>
         </Reveal>
+        <p>
+          <a href="/learn/pencil">Learn: pencil</a>
+          {" · "}
+          <a href="/learn/stroke-recognition">stroke recognition</a>
+        </p>
       </div>
     </section>
   );

@@ -3,6 +3,7 @@ import { boxOverlapsPolygon, pointInPolygon, polylineLength, rotatePoint, rotati
 import { internShapeImages } from "./imageIntern";
 import { pruneImageCache } from "./images";
 import { pushOp } from "./history";
+import { clearPathFocus } from "./pathFocus";
 import { computeBbox, getConnectorById, getShapeById, markPaperDirty, markSelectionChanged, newStrokeId, scene } from "./scene";
 import {
   refreshShapeBbox,
@@ -18,9 +19,10 @@ import {
 } from "./shapes";
 import { stampLabel } from "./stamps";
 import { fitTextShape, relayoutTextEditor } from "./text";
+import { useUI } from "../ui/store";
 import type { Connector, SceneItem, Shape, StampKind, Stroke, TextStyle } from "./types";
 
-export type Handle = "nw" | "ne" | "se" | "sw" | "rotate" | "delete" | "bend";
+export type Handle = "nw" | "ne" | "se" | "sw" | "rotate" | "delete" | "edit" | "bend";
 
 export type Box = { x: number; y: number; w: number; h: number };
 
@@ -38,8 +40,10 @@ export function isSelected(id: string): boolean {
 }
 
 export function clearSelection(): void {
+  clearPathFocus();
   if (scene.selectedIds.length === 0) return;
   scene.selectedIds = [];
+  useUI.getState().setSelectionEditOpen(false);
   markSelectionChanged();
   markPaperDirty();
 }
@@ -55,8 +59,10 @@ export function setSelection(ids: string[], additive = false): void {
   } else {
     scene.selectedIds = [...new Set(ids)];
   }
+  useUI.getState().setSelectionEditOpen(false);
   markSelectionChanged();
   markPaperDirty();
+  if (scene.selectedIds.length === 0) clearPathFocus();
 }
 
 export function selectedShapes(): Shape[] {
@@ -456,7 +462,14 @@ export function rotateHandlePos(frame: Frame, cameraScale: number): { x: number;
 
 export function deleteHandlePos(frame: Frame, cameraScale: number): { x: number; y: number } {
   const gap = 26 / cameraScale;
-  return frameFromLocal(frame.cx, frame.cy + frame.h / 2 + gap, frame);
+  const spread = 18 / cameraScale;
+  return frameFromLocal(frame.cx + spread, frame.cy + frame.h / 2 + gap, frame);
+}
+
+export function editHandlePos(frame: Frame, cameraScale: number): { x: number; y: number } {
+  const gap = 26 / cameraScale;
+  const spread = 18 / cameraScale;
+  return frameFromLocal(frame.cx - spread, frame.cy + frame.h / 2 + gap, frame);
 }
 
 export function frameTopMid(frame: Frame): { x: number; y: number } {
@@ -543,7 +556,7 @@ export function applyArrowBend(wx: number, wy: number): void {
   }
 }
 
-export function resizeCursor(handle: Exclude<Handle, "rotate" | "delete" | "bend">, angle: number): string {
+export function resizeCursor(handle: Exclude<Handle, "rotate" | "delete" | "edit" | "bend">, angle: number): string {
   const local = handle === "nw" || handle === "se" ? Math.PI / 4 : (3 * Math.PI) / 4;
   const dir = ((local + angle) % Math.PI + Math.PI) % Math.PI;
   const nwse = Math.abs(dir - Math.PI / 4) < Math.abs(dir - (3 * Math.PI) / 4);
@@ -591,10 +604,12 @@ export function handleAt(wx: number, wy: number, cameraScale: number): Handle | 
   if (!isArrowLikeSelection() && Math.hypot(wx - rot.x, wy - rot.y) <= s * 1.6) return "rotate";
   const del = deleteHandlePos(frame, cameraScale);
   if (Math.hypot(wx - del.x, wy - del.y) <= s * 2.1) return "delete";
+  const edit = editHandlePos(frame, cameraScale);
+  if (Math.hypot(wx - edit.x, wy - edit.y) <= s * 2.1) return "edit";
   if (isConnectorSelection()) return null;
   const hx = frame.w / 2;
   const hy = frame.h / 2;
-  const corners: { id: Exclude<Handle, "rotate" | "delete" | "bend">; x: number; y: number }[] = [
+  const corners: { id: Exclude<Handle, "rotate" | "delete" | "edit" | "bend">; x: number; y: number }[] = [
     { id: "nw", x: frame.cx - hx, y: frame.cy - hy },
     { id: "ne", x: frame.cx + hx, y: frame.cy - hy },
     { id: "se", x: frame.cx + hx, y: frame.cy + hy },

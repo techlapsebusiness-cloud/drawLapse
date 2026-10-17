@@ -34,10 +34,10 @@ export function GetPro() {
           </div>
         </Reveal>
         <Reveal className="licenceCard" id="license">
-          <h3>Get Pro with a key. No account.</h3>
+          <h3>Get Pro. Drawings stay on your device.</h3>
           <p>
-            Checkout issues a signed key. The app verifies it offline. It does not phone home to stay
-            unlocked.
+            Sign in with Google to open the canvas. The account carries the subscription. Checkout
+            never sends card details to drawLapse.
           </p>
           <div className="ctas">
             {link ? (
