@@ -11,6 +11,8 @@ export type Point = {
   az?: number;
 };
 
+export type InkLineStyle = "solid" | "dotted" | "dashed" | "zigzag" | "wavy";
+
 export type Stroke = {
   id: string;
   color: string;
@@ -24,6 +26,8 @@ export type Stroke = {
   rotation?: number;
   /** Parent frame, if any. */
   frameId?: string;
+  /** Pencil line style. Missing reads as solid so v1 files stay valid. */
+  lineStyle?: InkLineStyle;
 };
 
 export type Vec2 = { x: number; y: number };

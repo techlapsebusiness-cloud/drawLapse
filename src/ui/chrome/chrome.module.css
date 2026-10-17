@@ -443,6 +443,11 @@
   background: var(--ink);
 }
 
+.nib svg {
+  width: 18px;
+  height: 18px;
+}
+
 .seg {
   height: 28px;
   padding: 0 8px;

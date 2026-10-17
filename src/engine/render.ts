@@ -27,6 +27,7 @@ import {
   textWrapWidth,
 } from "./text";
 import { freehandInput } from "./ink";
+import { lineStyleOf, polylineArcLength, styledInkPaths } from "./inkStyle";
 import { drawArchCard, drawArchIcon } from "./archIcons";
 import { arrowShapePath, connectorBbox, connectorMid, connectorPath, migrateRoute, pruneConnectorCache } from "./connectors";
 import { isInteractHot, liveIdleMinMs, startFrameLoop } from "./frame";
@@ -49,17 +50,10 @@ const SMOOTHNESS_OPTS: Record<
 };
 
 function polylineLength(points: readonly Point[]): number {
-  let len = 0;
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1];
-    const b = points[i];
-    if (!a || !b) continue;
-    len += Math.hypot(b.x - a.x, b.y - a.y);
-  }
-  return len;
+  return polylineArcLength(points);
 }
 
-function strokeOptions(size: number, _finished: boolean, length: number) {
+function strokeOptions(size: number, length: number, taperStart: boolean, taperEnd: boolean) {
   const level = useUI.getState().smoothness;
   const { smoothing, streamline } = SMOOTHNESS_OPTS[level];
   const taperLimit = Math.max(0, length * 0.4);
@@ -69,8 +63,8 @@ function strokeOptions(size: number, _finished: boolean, length: number) {
     smoothing,
     streamline,
     easing: (t: number) => t,
-    start: { taper: Math.min(6, taperLimit), cap: true },
-    end: { taper: Math.min(14, taperLimit), cap: true },
+    start: { taper: taperStart ? Math.min(6, taperLimit) : 0, cap: true },
+    end: { taper: taperEnd ? Math.min(14, taperLimit) : 0, cap: true },
     simulatePressure: false,
     last: true,
   };
@@ -507,7 +501,7 @@ function drawInkDot(ctx: CanvasRenderingContext2D, stroke: Stroke, tip: Point): 
 
 function strokeOutlineKey(stroke: Stroke, smoothness: number): string {
   const [a, b, c, d] = stroke.bbox;
-  return `${smoothness}|${stroke.size}|${stroke.color}|${stroke.points.length}|${a.toFixed(1)}|${b.toFixed(1)}|${c.toFixed(1)}|${d.toFixed(1)}|${stroke.rotation ?? 0}`;
+  return `${smoothness}|${stroke.size}|${stroke.color}|${lineStyleOf(stroke)}|${stroke.points.length}|${a.toFixed(1)}|${b.toFixed(1)}|${c.toFixed(1)}|${d.toFixed(1)}|${stroke.rotation ?? 0}`;
 }
 
 function outlineToPath(outline: number[][]): Path2D {
@@ -530,9 +524,33 @@ function outlineToPath(outline: number[][]): Path2D {
   return path;
 }
 
-function fillStrokeOutline(ctx: CanvasRenderingContext2D, outline: number[][], color: string): void {
-  ctx.fillStyle = color;
-  ctx.fill(outlineToPath(outline));
+function buildStrokePath(stroke: Stroke): Path2D | null {
+  const styled = styledInkPaths(stroke);
+  if (styled.kind === "dots") {
+    if (styled.dots.length === 0) return null;
+    const path = new Path2D();
+    for (const dot of styled.dots) {
+      path.moveTo(dot.x + dot.r, dot.y);
+      path.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
+    }
+    return path;
+  }
+  const path = new Path2D();
+  let added = 0;
+  const n = styled.polylines.length;
+  for (let i = 0; i < n; i++) {
+    const poly = styled.polylines[i];
+    if (!poly || poly.length < 2) continue;
+    const len = polylineLength(poly);
+    if (len < 0.5) continue;
+    const taperStart = i === 0 && styled.firstTaper;
+    const taperEnd = i === n - 1 && styled.lastTaper;
+    const outline = getStroke(freehandInput(poly), strokeOptions(stroke.size, len, taperStart, taperEnd));
+    if (outline.length < 3) continue;
+    path.addPath(outlineToPath(outline));
+    added += 1;
+  }
+  return added > 0 ? path : null;
 }
 
 function drawStrokeRaw(
@@ -560,24 +578,24 @@ function drawStrokeRaw(
       ctx.fill(hit.path);
       return;
     }
-    const outline = getStroke(freehandInput(source), strokeOptions(stroke.size, finished, length));
-    if (outline.length < 3) {
+    const path = buildStrokePath(stroke);
+    if (!path) {
       drawInkDot(ctx, stroke, tip);
       return;
     }
-    const path = outlineToPath(outline);
     strokeOutlineCache.set(stroke.id, { key, path });
     ctx.fillStyle = stroke.color;
     ctx.fill(path);
     return;
   }
 
-  const outline = getStroke(freehandInput(source), strokeOptions(stroke.size, finished, length));
-  if (outline.length < 3) {
+  const path = buildStrokePath(stroke);
+  if (!path) {
     drawInkDot(ctx, stroke, tip);
     return;
   }
-  fillStrokeOutline(ctx, outline, stroke.color);
+  ctx.fillStyle = stroke.color;
+  ctx.fill(path);
 }
 
 function drawNibTip(ctx: CanvasRenderingContext2D, tip: Point, size: number, color: string): void {

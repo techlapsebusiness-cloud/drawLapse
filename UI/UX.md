@@ -174,7 +174,7 @@ Always visible. Width 216px; **252px in Arch**. Scrolls. Content switches with t
 | Always | Mode: **Sketch** / **Arch** segmented control |
 | Arch | “Click a component, then click once to place it.” + grouped stamp tiles (36×36 glyph, 10px caption, 2 columns) |
 | Sketch + stamp tool | 5 sketch stamps |
-| Pencil | Color, stroke (nib dots), smoothness Sharp / Smooth / Very smooth |
+| Pencil | Color, stroke (nib dots), line (solid / dotted / dashed / zigzag / wavy), smoothness Sharp / Smooth / Very smooth |
 | Arrow | Color, stroke, fill-adjacent options live on `.optBar` |
 | Laser | “Hold and drag — the red trail fades, nothing is saved” |
 | Text | “Click the canvas to type” |

@@ -840,6 +840,7 @@ export function applyStyleToSelection(style: {
   fill?: Shape["fill"];
   stamp?: StampKind;
   dashed?: boolean;
+  lineStyle?: Stroke["lineStyle"];
   route?: Connector["route"];
   startArrow?: Connector["startArrow"];
   endArrow?: Connector["endArrow"];
@@ -881,10 +882,9 @@ export function applyStyleToSelection(style: {
   }
   for (const stroke of selectedStrokes()) {
     if (style.color) stroke.color = style.color;
-    if (style.size) {
-      stroke.size = style.size;
-      refreshStrokeBbox(stroke);
-    }
+    if (style.size) stroke.size = style.size;
+    if (style.lineStyle !== undefined) stroke.lineStyle = style.lineStyle;
+    if (style.size || style.lineStyle !== undefined) refreshStrokeBbox(stroke);
   }
   for (const connector of selectedConnectors()) {
     if (style.color) connector.color = style.color;

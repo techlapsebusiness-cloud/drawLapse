@@ -1,5 +1,6 @@
 import { arrowShapePath, connectorPath } from "./connectors";
 import { distPointToSegment, rotatePoint, rotationOf } from "./geom";
+import { inkStylePad, lineStyleOf } from "./inkStyle";
 import { pointHitsShape } from "./recognize";
 import { shapeCenter, strokeCenter } from "./shapes";
 import type { Connector, Shape, Stroke } from "./types";
@@ -12,7 +13,7 @@ export function hitTestStroke(
   y: number,
   extra = 0,
 ): boolean {
-  const pad = stroke.size / 2 + extra;
+  const pad = stroke.size / 2 + inkStylePad(lineStyleOf(stroke), stroke.size) + extra;
   const [minX, minY, maxX, maxY] = stroke.bbox;
   if (x < minX - extra || y < minY - extra || x > maxX + extra || y > maxY + extra) {
     return false;

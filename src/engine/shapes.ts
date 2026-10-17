@@ -4,6 +4,7 @@ import { arrowMinWorld, imagePlaceSize, isTapExtent, placeBoxFor } from "./place
 import { newStrokeId, scene } from "./scene";
 import { ARCH_STAMP_H, ARCH_STAMP_W, snapPoint } from "./snap";
 import { resolveStampKind, stampLabel } from "./stamps";
+import { strokeBboxPad } from "./inkStyle";
 import type { ConnectorRoute, FillMode, Shape, ShapeKind, StampKind, StampStyle, Stroke, Vec2 } from "./types";
 
 export const SHAPE_TOOLS: ShapeKind[] = [
@@ -217,7 +218,7 @@ export function refreshStrokeBbox(stroke: Stroke): void {
     c.x,
     c.y,
     rotationOf(stroke),
-    stroke.size,
+    strokeBboxPad(stroke),
   );
 }
 

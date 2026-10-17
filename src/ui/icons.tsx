@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Tool } from "../engine/types";
+import type { InkLineStyle, Tool } from "../engine/types";
 import styles from "./Toolbar.module.css";
 
 const TOOL_ICONS: Record<Tool, string> = {
@@ -40,6 +40,65 @@ export function StrokeIcon({ dashed }: { dashed: boolean }) {
         strokeLinecap="round"
         strokeDasharray={dashed ? "3.2 2.8" : undefined}
       />
+    </IconSvg>
+  );
+}
+
+export function LineStyleIcon({ style }: { style: InkLineStyle }) {
+  if (style === "dotted") {
+    return (
+      <IconSvg>
+        <circle cx="4.2" cy="12" r="1.35" fill="currentColor" />
+        <circle cx="9.4" cy="12" r="1.35" fill="currentColor" />
+        <circle cx="14.6" cy="12" r="1.35" fill="currentColor" />
+        <circle cx="19.8" cy="12" r="1.35" fill="currentColor" />
+      </IconSvg>
+    );
+  }
+  if (style === "dashed") {
+    return (
+      <IconSvg>
+        <path
+          d="M3 12h18"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeDasharray="3.6 2.8"
+        />
+      </IconSvg>
+    );
+  }
+  if (style === "zigzag") {
+    return (
+      <IconSvg>
+        <path
+          d="M3 12 6.6 7.6 10.2 16.4 13.8 7.6 17.4 16.4 21 12"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      </IconSvg>
+    );
+  }
+  if (style === "wavy") {
+    return (
+      <IconSvg>
+        <path
+          d="M3 12c2.4-6 4.2 6 6.6 0s4.2 6 6.6 0 4.2 6 4.8 0"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+        />
+      </IconSvg>
+    );
+  }
+  return (
+    <IconSvg>
+      <path d="M3 12h18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </IconSvg>
   );
 }

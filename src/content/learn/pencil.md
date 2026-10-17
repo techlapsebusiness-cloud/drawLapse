@@ -1,9 +1,9 @@
 ---
-title: "Pencil: six widths, three smoothness settings"
+title: "Pencil: six widths, five line styles, three smoothness settings"
 slug: pencil
 track: sketch
 order: 10
-summary: "Thin through Extra bold. Sharp, Smooth, or Very smooth. The stroke stays freehand ink."
+summary: "Thin through Extra bold. Solid, dotted, dashed, zigzag, or wavy. Sharp, Smooth, or Very smooth. The stroke stays freehand ink."
 demo:
   tier: A
   trace: pencil
@@ -14,6 +14,8 @@ next: pressure-tilt
 ---
 
 Press **P** or **7**. Widths are Thin, Fine, Regular, Medium, Bold, and Extra bold (2–18px). Pick one in the options panel before you draw.
+
+Line is Solid, Dotted, Dashed, Zigzag, or Wavy. It is a pencil line style on the freehand stroke — not the connector dash used on arrows.
 
 Smoothness is Sharp, Smooth, or Very smooth. It changes how the stroke settles after the nib moves — not a shape conversion.
 

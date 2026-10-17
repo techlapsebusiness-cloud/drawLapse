@@ -159,6 +159,11 @@
   place-items: center;
 }
 
+.iconBtn svg {
+  width: 16px;
+  height: 16px;
+}
+
 .segBtn {
   min-width: 26px;
   padding: 0 6px;

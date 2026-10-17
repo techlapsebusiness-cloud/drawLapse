@@ -49,6 +49,9 @@ function start(): void {
     if (state.smoothness !== prev.smoothness) {
       push({ t, type: "option", key: "smoothness", value: state.smoothness });
     }
+    if (state.lineStyle !== prev.lineStyle) {
+      push({ t, type: "option", key: "lineStyle", value: state.lineStyle });
+    }
     if (state.color !== prev.color) push({ t, type: "option", key: "color", value: state.color });
     if (state.fill !== prev.fill) push({ t, type: "option", key: "fill", value: state.fill });
     if (state.connectorRoute !== prev.connectorRoute) {

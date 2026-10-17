@@ -1,11 +1,13 @@
+import { INK_LINE_STYLES } from "../../engine/inkStyle";
 import { ARCH_STAMP_GROUPS } from "../../engine/stamps";
-import type { ConnectorRoute, FillMode, ShapeKind, Tool } from "../../engine/types";
+import type { ConnectorRoute, FillMode, InkLineStyle, ShapeKind, Tool } from "../../engine/types";
 import { NIB_SIZES, type ConnectorEnds, type DrawMode } from "../store";
 import { inkColors } from "../chrome/tools";
 
 export type OptionGroup =
   | { kind: "ink"; values: readonly { hex: string; label: string }[] }
   | { kind: "nib"; values: readonly number[] }
+  | { kind: "lineStyle"; values: readonly InkLineStyle[] }
   | { kind: "shapeKind"; values: readonly ShapeKind[] }
   | { kind: "fillTint"; values: readonly FillMode[] }
   | { kind: "route"; values: readonly ConnectorRoute[] }
@@ -37,6 +39,7 @@ const ARCH = ARCH_STAMP_GROUPS.map((g) => ({ id: g.id, label: g.label }));
 
 export const TOOL_OPTIONS: Partial<Record<Tool | "shapes", OptionGroup[]>> = {
   pen: [
+    { kind: "lineStyle", values: INK_LINE_STYLES },
     { kind: "ink", values: INK },
     { kind: "nib", values: NIBS },
   ],
@@ -65,7 +68,7 @@ const GEOMETRIC: readonly Tool[] = ["rect", "circle", "diamond", "triangle", "cy
 
 export function optionsFor(tool: Tool, drawMode: DrawMode): OptionGroup[] {
   if (tool === "stamp" && drawMode === "arch") return [{ kind: "archGroup", values: ARCH }];
-  if (tool === "pen") return capGroups(TOOL_OPTIONS.pen ?? []);
+  if (tool === "pen") return capGroups(TOOL_OPTIONS.pen ?? [], 17);
   if (tool === "eraser") return capGroups(TOOL_OPTIONS.eraser ?? []);
   if (tool === "arrow") return capGroups(TOOL_OPTIONS.arrow ?? []);
   if (tool === "text") return capGroups(TOOL_OPTIONS.text ?? []);

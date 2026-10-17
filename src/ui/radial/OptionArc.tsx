@@ -1,10 +1,11 @@
+import { INK_LINE_LABELS } from "../../engine/inkStyle";
 import { applyStyleToSelection } from "../../engine/selection";
-import type { ConnectorRoute, FillMode, ShapeKind, Tool } from "../../engine/types";
-import { EndsIcon, RouteIcon, ToolIcon } from "../icons";
+import type { ConnectorRoute, FillMode, InkLineStyle, ShapeKind, Tool } from "../../engine/types";
+import { EndsIcon, LineStyleIcon, RouteIcon, ToolIcon } from "../icons";
 import { useUI, type ConnectorEnds } from "../store";
 import type { Ref } from "react";
 import { layoutOptionArc, OPTION_RADIUS, pointOnRing } from "./geometry";
-import { capGroups, optionsFor, type OptionGroup } from "./tool-options";
+import { optionsFor, type OptionGroup } from "./tool-options";
 import { BLOOM_SPRING, springEasing } from "./springs";
 import type { RotateHandlers } from "./ToolRing";
 import styles from "./radial.module.css";
@@ -33,10 +34,10 @@ export function OptionArc({
   const drawMode = useUI((s) => s.drawMode);
   const optionTick = useUI(
     (s) =>
-      `${s.color}:${s.nibSize}:${s.fill}:${s.connectorRoute}:${s.connectorEnds}:${s.archGroupFilter}:${s.tool}`,
+      `${s.color}:${s.nibSize}:${s.lineStyle}:${s.fill}:${s.connectorRoute}:${s.connectorEnds}:${s.archGroupFilter}:${s.tool}`,
   );
   void optionTick;
-  const groups = capGroups(optionsFor(tool, drawMode));
+  const groups = optionsFor(tool, drawMode);
   const sizes = groups.map((g) => g.values.length);
   const layout = layoutOptionArc(sizes, offsetDeg, 360);
   const shown = open || closing;
@@ -125,6 +126,7 @@ function optionLabel(group: OptionGroup, index: number): string {
   const v = group.values[index];
   if (group.kind === "ink") return (v as { label: string }).label;
   if (group.kind === "archGroup") return (v as { label: string }).label;
+  if (group.kind === "lineStyle") return INK_LINE_LABELS[v as InkLineStyle];
   return `${group.kind} ${String(v)}`;
 }
 
@@ -134,6 +136,8 @@ function optionPressed(group: OptionGroup, index: number): boolean {
   switch (group.kind) {
     case "ink":
       return ui.color === (v as { hex: string }).hex;
+    case "lineStyle":
+      return ui.lineStyle === v;
     case "nib":
     case "eraserSize":
       return ui.nibSize === v;
@@ -154,6 +158,7 @@ function optionPressed(group: OptionGroup, index: number): boolean {
 
 function optionGlyph(group: OptionGroup, index: number) {
   const v = group.values[index];
+  if (group.kind === "lineStyle") return <LineStyleIcon style={v as InkLineStyle} />;
   if (group.kind === "ink") {
     return <span className={styles.swatch} style={{ background: (v as { hex: string }).hex }} />;
   }
@@ -175,6 +180,10 @@ function applyOption(group: OptionGroup, index: number): void {
   const ui = useUI.getState();
   const v = group.values[index];
   switch (group.kind) {
+    case "lineStyle":
+      ui.setLineStyle(v as InkLineStyle);
+      applyStyleToSelection({ lineStyle: v as InkLineStyle });
+      break;
     case "ink":
       ui.setColor((v as { hex: string }).hex);
       applyStyleToSelection({ color: (v as { hex: string }).hex });

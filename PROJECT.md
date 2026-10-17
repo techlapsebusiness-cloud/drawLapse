@@ -157,7 +157,7 @@ Hand (H), Select (V or 1), Pencil (P or 7), Text (8), Eraser (E or 0), Shapes fl
 
 **Shapes flyout:** Rectangle, Circle, Diamond, Triangle, Cylinder, Note (sticky), Frame (titled region — items inside move with it), Stamp.
 
-**Pencil:** widths Thin / Fine / Regular / Medium / Bold / Extra bold (2–18px). Smoothness Sharp / Smooth / Very smooth. Pressure and pencil tilt. Ink is **not** turned into shapes while drawing.
+**Pencil:** widths Thin / Fine / Regular / Medium / Bold / Extra bold (2–18px). Line solid / dotted / dashed / zigzag / wavy. Smoothness Sharp / Smooth / Very smooth. Pressure and pencil tilt. Ink is **not** turned into shapes while drawing.
 
 **Stroke recognition (silent):** after a pen stroke commits, a closed loop may become a circle, rectangle, cylinder, or polygon; a stroke between two shapes may become a connector. Otherwise it stays freehand ink.
 

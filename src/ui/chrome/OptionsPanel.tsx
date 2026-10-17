@@ -1,9 +1,10 @@
 import { applyStyleToSelection } from "../../engine/selection";
+import { INK_LINE_LABELS, INK_LINE_STYLES } from "../../engine/inkStyle";
 import { TEXT_SIZE_PRESETS } from "../../engine/text";
-import type { ConnectorRoute, TextAlign, TextList, TextStyle } from "../../engine/types";
+import type { ConnectorRoute, InkLineStyle, TextAlign, TextList, TextStyle } from "../../engine/types";
 import { ARCH_STAMP_GROUPS, NIB_SIZES, SMOOTHNESS_LEVELS, STAMPS, isShapeGroupTool, useUI } from "../store";
 import { SelectionBar } from "../SelectionBar";
-import { EndsIcon, RouteIcon, StrokeIcon } from "../icons";
+import { EndsIcon, LineStyleIcon, RouteIcon, StrokeIcon } from "../icons";
 import { ArchGlyph } from "./ArchGlyph";
 import { inkColors, toolHasInk } from "./tools";
 import type { Chrome } from "./useChrome";
@@ -19,11 +20,17 @@ function applySize(size: number, setNibSize: (size: number) => void): void {
   applyStyleToSelection({ size });
 }
 
+function applyLineStyle(style: InkLineStyle, setLineStyle: (style: InkLineStyle) => void): void {
+  setLineStyle(style);
+  applyStyleToSelection({ lineStyle: style });
+}
+
 export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compactSelect: boolean }) {
   const tool = useUI((s) => s.tool);
   const color = useUI((s) => s.color);
   const nibSize = useUI((s) => s.nibSize);
   const smoothness = useUI((s) => s.smoothness);
+  const lineStyle = useUI((s) => s.lineStyle);
   const fill = useUI((s) => s.fill);
   const drawMode = useUI((s) => s.drawMode);
   const stamp = useUI((s) => s.stamp);
@@ -34,6 +41,7 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
   const setColor = useUI((s) => s.setColor);
   const setNibSize = useUI((s) => s.setNibSize);
   const setSmoothness = useUI((s) => s.setSmoothness);
+  const setLineStyle = useUI((s) => s.setLineStyle);
   const setFill = useUI((s) => s.setFill);
   const setStamp = useUI((s) => s.setStamp);
   const setTool = useUI((s) => s.setTool);
@@ -118,6 +126,22 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
 
       {showPen ? (
         <>
+          <p className={styles.label}>Line</p>
+          <div className={styles.row} role="group" aria-label="Line style">
+            {INK_LINE_STYLES.map((style) => (
+              <button
+                key={style}
+                type="button"
+                className={styles.nib}
+                aria-label={INK_LINE_LABELS[style]}
+                aria-pressed={lineStyle === style}
+                title={INK_LINE_LABELS[style]}
+                onClick={() => applyLineStyle(style, setLineStyle)}
+              >
+                <LineStyleIcon style={style} />
+              </button>
+            ))}
+          </div>
           <p className={styles.label}>Smoothness</p>
           <div className={styles.row} role="group" aria-label="Smoothness">
             {SMOOTHNESS_LEVELS.map((level) => (

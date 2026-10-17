@@ -18,7 +18,7 @@ import {
 } from "../engine/theme";
 
 export type { DrawMode };
-import type { ConnectorRoute, FillMode, ShapeKind, StampKind, Tool } from "../engine/types";
+import type { ConnectorRoute, FillMode, InkLineStyle, ShapeKind, StampKind, Tool } from "../engine/types";
 
 export const SHAPE_GROUP: readonly ShapeKind[] = [
   "rect",
@@ -45,6 +45,7 @@ export const INK_COLORS = [
 ] as const;
 
 export type Smoothness = 0 | 1 | 2;
+export type { InkLineStyle };
 export type ConnectorEnds = "none" | "arrow" | "both";
 export type SelectMode = "box" | "lasso";
 export type ToolFlyout = "select" | "shapes" | null;
@@ -161,6 +162,7 @@ type UIState = {
   color: string;
   nibSize: number;
   smoothness: Smoothness;
+  lineStyle: InkLineStyle;
   fill: FillMode;
   connectorDashed: boolean;
   connectorRoute: ConnectorRoute;
@@ -188,6 +190,7 @@ type UIState = {
   setColor: (color: string) => void;
   setNibSize: (nibSize: number) => void;
   setSmoothness: (smoothness: Smoothness) => void;
+  setLineStyle: (lineStyle: InkLineStyle) => void;
   setFill: (fill: FillMode) => void;
   setConnectorDashed: (connectorDashed: boolean) => void;
   setConnectorRoute: (connectorRoute: ConnectorRoute) => void;
@@ -234,6 +237,7 @@ export const useUI = create<UIState>((set) => ({
   color: "#f0ece4",
   nibSize: 5,
   smoothness: 1,
+  lineStyle: "solid",
   fill: "none",
   connectorDashed: false,
   connectorRoute: "straight",
@@ -262,6 +266,7 @@ export const useUI = create<UIState>((set) => ({
     set({ smoothness });
     markPaperDirty();
   },
+  setLineStyle: (lineStyle) => set({ lineStyle }),
   setFill: (fill) => set({ fill }),
   setConnectorDashed: (connectorDashed) => set({ connectorDashed }),
   setConnectorRoute: (connectorRoute) => set({ connectorRoute }),

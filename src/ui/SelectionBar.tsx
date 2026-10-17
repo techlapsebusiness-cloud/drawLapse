@@ -13,8 +13,10 @@ import {
 } from "../engine/selection";
 import { getCameraEpoch, getSelectionEpoch, scene, subscribeCamera, subscribeSelection } from "../engine/scene";
 import { isTextStyleHost, isTextEditing, resolveTextStyle, TEXT_SIZE_PRESETS } from "../engine/text";
+import { INK_LINE_LABELS, lineStyleOf, nextInkLineStyle } from "../engine/inkStyle";
 import type { TextAlign, TextList, TextStyle } from "../engine/types";
 import { chromeBottomPx, getChromeBottomEpoch, subscribeChromeBottom } from "./chromeLayout";
+import { LineStyleIcon } from "./icons";
 import { INK_COLORS, NIB_SIZES, useUI } from "./store";
 import { modKey } from "../shortcuts";
 import styles from "./SelectionBar.module.css";
@@ -51,6 +53,8 @@ function inspect() {
         s.kind === "cylinder" ||
         s.kind === "stamp",
     ),
+    hasStrokes: strokes.length > 0,
+    lineStyle: lineStyleOf(strokes[0]),
     hasArrow: connectors.length > 0 || shapes.some((s) => s.kind === "arrow"),
     hasText: hosts.length > 0,
     textOnly,
@@ -184,6 +188,7 @@ export function SelectionBar({ floating = true }: { floating?: boolean }) {
   useSyncExternalStore(subscribeChromeBottom, getChromeBottomEpoch, getChromeBottomEpoch);
   const setColor = useUI((s) => s.setColor);
   const setNibSize = useUI((s) => s.setNibSize);
+  const setLineStyle = useUI((s) => s.setLineStyle);
   const setFill = useUI((s) => s.setFill);
   const setConnectorDashed = useUI((s) => s.setConnectorDashed);
   const setConnectorRoute = useUI((s) => s.setConnectorRoute);
@@ -349,6 +354,21 @@ export function SelectionBar({ floating = true }: { floating?: boolean }) {
               }}
             />
           </button>
+          {info.hasStrokes ? (
+            <button
+              type="button"
+              className={styles.iconBtn}
+              aria-label={`Line · ${INK_LINE_LABELS[info.lineStyle]}`}
+              title={`Line · ${INK_LINE_LABELS[info.lineStyle]}`}
+              onClick={() => {
+                const next = nextInkLineStyle(info.lineStyle);
+                setLineStyle(next);
+                applyStyleToSelection({ lineStyle: next });
+              }}
+            >
+              <LineStyleIcon style={info.lineStyle} />
+            </button>
+          ) : null}
         </>
       ) : null}
       {info.hasArrow && !info.hasText ? (

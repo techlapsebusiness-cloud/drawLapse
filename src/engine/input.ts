@@ -6,6 +6,7 @@ import { pushOp } from "./history";
 import { hitTestConnectors, hitTestShapes, hitTestStrokes } from "./hit";
 import { classifyStroke, pointHitsShape } from "./recognize";
 import { normalizeAngle, polylineLength, snapAngle, unwrapAngle } from "./geom";
+import { strokeBboxPad } from "./inkStyle";
 import { getViewportSize } from "./render";
 import { adoptIntoFrames, bringForward, sendBack } from "./layout";
 import { openDocumentFile, saveDocumentFile } from "./persist";
@@ -418,6 +419,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       id: newStrokeId(),
       color: ui.color,
       size: ui.nibSize,
+      lineStyle: ui.lineStyle,
       points: [],
       bbox: [0, 0, 0, 0],
     };
@@ -434,7 +436,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       gesture = { kind: "idle" };
       return;
     }
-    wet.bbox = computeBbox(wet.points, wet.size);
+    wet.bbox = computeBbox(wet.points, strokeBboxPad(wet));
     const isPen = useUI.getState().tool === "pen";
     const item = isPen
       ? ({ bucket: "strokes", value: wet } as const)
@@ -442,7 +444,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     if (item.bucket === "strokes") {
       if (!isPen) {
         item.value.points = simplifyStrokePoints(item.value.points);
-        item.value.bbox = computeBbox(item.value.points, item.value.size);
+        item.value.bbox = computeBbox(item.value.points, strokeBboxPad(item.value));
       }
       scene.strokes.push(item.value);
     } else if (item.bucket === "shapes") scene.shapes.push(item.value);
