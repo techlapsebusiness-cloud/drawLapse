@@ -1,9 +1,21 @@
 import { applyRedo } from "../../engine/commands";
+import { getViewportSize } from "../../engine/render";
+import { fitToContent } from "../../engine/camera";
+import { bringToFront, sendToBack, zoomToSelection } from "../../engine/layout";
+import { groupSelection, ungroupSelection } from "../../engine/groups";
 import { selectionCanFocusPath } from "../../engine/pathFocus";
 import { openDocumentFile, saveDocumentFile } from "../../engine/persist";
+import {
+  copySelection,
+  cutSelection,
+  deleteSelection,
+  duplicateSelection,
+  pasteClipboard,
+  selectAll,
+  toggleLockSelection,
+} from "../../engine/selection";
 import { isMacMod } from "../../shortcuts";
 import { useUI } from "../store";
-import type { MenuContext } from "./moreMenu";
 
 export function shortcutLabel(raw?: string): string | undefined {
   if (!raw) return;
@@ -43,28 +55,64 @@ export function runMenuAction(id: string): void {
     case "shortcuts":
       ui.setHelpOpen(!ui.helpOpen);
       break;
+    case "account":
+      ui.setAccountOpen(true);
+      break;
+    case "documents":
+      ui.setDocumentsOpen(true);
+      break;
+    case "cut":
+      cutSelection();
+      break;
+    case "copy":
+      copySelection();
+      break;
+    case "paste":
+      pasteClipboard();
+      break;
+    case "duplicate":
+      duplicateSelection();
+      break;
+    case "delete":
+      deleteSelection();
+      break;
+    case "group":
+      groupSelection();
+      break;
+    case "ungroup":
+      ungroupSelection();
+      break;
+    case "front":
+      bringToFront();
+      break;
+    case "back":
+      sendToBack();
+      break;
+    case "lock":
+      toggleLockSelection();
+      break;
+    case "select-all":
+      selectAll();
+      break;
+    case "zoom-fit": {
+      const view = getViewportSize();
+      fitToContent(view.width || 800, view.height || 600, 72);
+      break;
+    }
+    case "zoom-selection":
+      zoomToSelection();
+      break;
+    case "grid":
+      ui.setShowGrid(!ui.showGrid);
+      break;
+    case "steps":
+      ui.setStepsOpen(!ui.stepsOpen);
+      break;
+    case "minimap":
+      ui.setMinimapOpen(!ui.minimapOpen);
+      break;
     default:
       break;
   }
 }
 
-export function menuContext(extra: {
-  canFocusPath: boolean;
-  canRadial: boolean;
-  compact: boolean;
-  redoEnabled: boolean;
-}): MenuContext {
-  const ui = useUI.getState();
-  return {
-    dirty: false,
-    canFocusPath: extra.canFocusPath,
-    pathFocusOn: ui.pathFocusOn,
-    tool: ui.tool,
-    helpOpen: ui.helpOpen,
-    searchOpen: ui.searchOpen,
-    radialPref: ui.radialPref,
-    canRadial: extra.canRadial,
-    compact: extra.compact,
-    redoEnabled: extra.redoEnabled,
-  };
-}

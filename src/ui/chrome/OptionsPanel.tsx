@@ -1,5 +1,6 @@
 import { applyStyleToSelection } from "../../engine/selection";
 import { INK_LINE_LABELS, INK_LINE_STYLES } from "../../engine/inkStyle";
+import { PAPER_THEME_LIST } from "../../engine/theme";
 import { TEXT_SIZE_PRESETS } from "../../engine/text";
 import type { ConnectorRoute, InkLineStyle, TextAlign, TextList, TextStyle } from "../../engine/types";
 import { ARCH_STAMP_GROUPS, NIB_SIZES, SMOOTHNESS_LEVELS, STAMPS, isShapeGroupTool, useUI } from "../store";
@@ -32,6 +33,14 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
   const smoothness = useUI((s) => s.smoothness);
   const lineStyle = useUI((s) => s.lineStyle);
   const fill = useUI((s) => s.fill);
+  const recognizeStrokes = useUI((s) => s.recognizeStrokes);
+  const setRecognizeStrokes = useUI((s) => s.setRecognizeStrokes);
+  const highlighter = useUI((s) => s.highlighter);
+  const setHighlighter = useUI((s) => s.setHighlighter);
+  const eraserMode = useUI((s) => s.eraserMode);
+  const setEraserMode = useUI((s) => s.setEraserMode);
+  const paperTheme = useUI((s) => s.paperTheme);
+  const setPaperTheme = useUI((s) => s.setPaperTheme);
   const drawMode = useUI((s) => s.drawMode);
   const stamp = useUI((s) => s.stamp);
   const pendingImage = useUI((s) => s.pendingImage);
@@ -157,6 +166,56 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
               </button>
             ))}
           </div>
+          <p className={styles.label}>Shapes from ink</p>
+          <div className={styles.row} role="group" aria-label="Shapes from ink">
+            <button
+              type="button"
+              className={styles.seg}
+              aria-pressed={!recognizeStrokes}
+              onClick={() => setRecognizeStrokes(false)}
+            >
+              Off
+            </button>
+            <button
+              type="button"
+              className={styles.seg}
+              aria-pressed={recognizeStrokes}
+              onClick={() => setRecognizeStrokes(true)}
+            >
+              On
+            </button>
+          </div>
+          <p className={styles.hintText}>
+            {recognizeStrokes
+              ? "Closed loops become shapes; strokes between shapes become connectors."
+              : "Draw freely — ink is not turned into shapes"}
+          </p>
+          <p className={styles.label}>Highlighter</p>
+          <div className={styles.row} role="group" aria-label="Highlighter">
+            <button type="button" className={styles.seg} aria-pressed={!highlighter} onClick={() => setHighlighter(false)}>
+              Pen
+            </button>
+            <button type="button" className={styles.seg} aria-pressed={highlighter} onClick={() => setHighlighter(true)}>
+              Marker
+            </button>
+          </div>
+        </>
+      ) : null}
+
+      {tool === "eraser" ? (
+        <>
+          <p className={styles.label}>Eraser</p>
+          <div className={styles.row} role="group" aria-label="Eraser mode">
+            <button type="button" className={styles.seg} aria-pressed={eraserMode === "object"} onClick={() => setEraserMode("object")}>
+              Object
+            </button>
+            <button type="button" className={styles.seg} aria-pressed={eraserMode === "part"} onClick={() => setEraserMode("part")}>
+              Part
+            </button>
+          </div>
+          <p className={styles.hintText}>
+            {eraserMode === "part" ? "Splits a stroke where you drag." : "Removes whole marks, shapes, and arrows."}
+          </p>
         </>
       ) : null}
 
@@ -300,6 +359,17 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
             >
               Tint
             </button>
+            <button
+              type="button"
+              className={styles.seg}
+              aria-pressed={fill === "solid"}
+              onClick={() => {
+                setFill("solid");
+                applyStyleToSelection({ fill: "solid" });
+              }}
+            >
+              Solid
+            </button>
           </div>
         </>
       ) : null}
@@ -367,6 +437,21 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
           ))}
         </>
       ) : null}
+
+      <p className={styles.label}>Paper</p>
+      <div className={styles.row} role="group" aria-label="Paper theme">
+        {PAPER_THEME_LIST.map((theme) => (
+          <button
+            key={theme.id}
+            type="button"
+            className={styles.seg}
+            aria-pressed={paperTheme === theme.id}
+            onClick={() => setPaperTheme(theme.id)}
+          >
+            {theme.label}
+          </button>
+        ))}
+      </div>
 
       {compactSelect ? <SelectionBar floating={false} /> : null}
     </>

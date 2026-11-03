@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { paymentLink, persistLicenseKey, verifyLicenseKey } from "../../license";
+import { checkoutReady, persistLicenseKey, verifyLicenseKey } from "../../license";
 import { Reveal } from "../reveal";
 
 export function GetPro() {
   const [key, setKey] = useState("");
   const [status, setStatus] = useState("");
-  const link = paymentLink();
+  const checkout = checkoutReady();
 
   const redeem = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
@@ -40,13 +40,14 @@ export function GetPro() {
             never sends card details to drawLapse.
           </p>
           <div className="ctas">
-            {link ? (
-              <a className="btn btnPrimary" href={link} rel="noreferrer">
+            {checkout ? (
+              <a className="btn btnPrimary" href="/canvas?subscribe=1">
                 Pay with Razorpay
               </a>
             ) : (
               <p className="priceNote">
-                Razorpay checkout is not configured in this build. Paste a key below after purchase.
+                Razorpay checkout is not configured in this build. Paste a key below after purchase,
+                or sign in on the canvas once the API is connected.
               </p>
             )}
           </div>

@@ -98,9 +98,44 @@ export function resamplePolyline(points: readonly Point[], spacing: number): Poi
   return out;
 }
 
-function tangentAt(points: readonly Point[], i: number): { x: number; y: number } {
-  const prev = points[Math.max(0, i - 1)];
-  const next = points[Math.min(points.length - 1, i + 1)];
+function chaikinOnce(points: readonly Point[]): Point[] {
+  if (points.length < 3) return points.map((point) => ({ ...point }));
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (!first || !last) return points.map((point) => ({ ...point }));
+  const out: Point[] = [{ ...first }];
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    if (!a || !b) continue;
+    out.push(lerpPoint(a, b, 0.25), lerpPoint(a, b, 0.75));
+  }
+  out.push({ ...last });
+  return out;
+}
+
+function tangentAtArc(points: readonly Point[], i: number, window: number): { x: number; y: number } {
+  const win = Math.max(1e-4, window);
+  let back = i;
+  let sBack = 0;
+  while (back > 0 && sBack < win) {
+    const a = points[back];
+    const b = points[back - 1];
+    if (!a || !b) break;
+    sBack += Math.hypot(a.x - b.x, a.y - b.y);
+    back -= 1;
+  }
+  let fwd = i;
+  let sFwd = 0;
+  while (fwd < points.length - 1 && sFwd < win) {
+    const a = points[fwd];
+    const b = points[fwd + 1];
+    if (!a || !b) break;
+    sFwd += Math.hypot(b.x - a.x, b.y - a.y);
+    fwd += 1;
+  }
+  const prev = points[back];
+  const next = points[fwd];
   if (!prev || !next) return { x: 1, y: 0 };
   const dx = next.x - prev.x;
   const dy = next.y - prev.y;
@@ -109,14 +144,18 @@ function tangentAt(points: readonly Point[], i: number): { x: number; y: number 
   return { x: dx / len, y: dy / len };
 }
 
-function offsetPerp(points: readonly Point[], offsetAt: (s: number) => number): Point[] {
+function offsetPerp(
+  points: readonly Point[],
+  offsetAt: (s: number) => number,
+  tangentWindow: number,
+): Point[] {
   let s = 0;
   return points.map((point, i) => {
     if (i > 0) {
       const prev = points[i - 1];
       if (prev) s += Math.hypot(point.x - prev.x, point.y - prev.y);
     }
-    const t = tangentAt(points, i);
+    const t = tangentAtArc(points, i, tangentWindow);
     const mag = offsetAt(s);
     return { ...point, x: point.x + -t.y * mag, y: point.y + t.x * mag };
   });
@@ -218,7 +257,7 @@ export function styledInkPaths(stroke: Stroke): StyledInk {
   if (style === "solid") {
     return { kind: "ribbon", polylines: [stroke.points], firstTaper: true, lastTaper: true };
   }
-  const sampled = resampleFor(stroke);
+  const sampled = chaikinOnce(resampleFor(stroke));
   if (sampled.length < 2) {
     return { kind: "ribbon", polylines: [sampled], firstTaper: true, lastTaper: true };
   }
@@ -240,10 +279,14 @@ export function styledInkPaths(stroke: Stroke): StyledInk {
     const period = Math.max(1, size * ZIGZAG_PERIOD);
     const amp = size * ZIGZAG_AMP;
     const deformed = pinEnds(
-      offsetPerp(sampled, (s) => {
-        const frac = s / period - Math.floor(s / period);
-        return amp * (1 - 4 * Math.abs(frac - 0.5));
-      }),
+      offsetPerp(
+        sampled,
+        (s) => {
+          const frac = s / period - Math.floor(s / period);
+          return amp * (1 - 4 * Math.abs(frac - 0.5));
+        },
+        0.75 * period,
+      ),
       sampled,
     );
     return { kind: "ribbon", polylines: [deformed], firstTaper: true, lastTaper: true };
@@ -251,7 +294,7 @@ export function styledInkPaths(stroke: Stroke): StyledInk {
   const period = Math.max(1, size * WAVY_PERIOD);
   const amp = size * WAVY_AMP;
   const deformed = pinEnds(
-    offsetPerp(sampled, (s) => amp * Math.sin((s / period) * Math.PI * 2)),
+    offsetPerp(sampled, (s) => amp * Math.sin((s / period) * Math.PI * 2), 0.75 * period),
     sampled,
   );
   return { kind: "ribbon", polylines: [deformed], firstTaper: true, lastTaper: true };

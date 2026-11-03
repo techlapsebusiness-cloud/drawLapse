@@ -1,4 +1,5 @@
 import type { CanvasDocument } from "./persist";
+import { SCHEMA_VERSION } from "./migrate";
 import { createShapeFromBox, refreshShapeBbox } from "./shapes";
 import { ARCH_STAMP_H, ARCH_STAMP_W } from "./snap";
 import type { Connector, ConnectorRoute, Shape, StampKind } from "./types";
@@ -106,7 +107,7 @@ export function buildDesktopHeroDocument(): CanvasDocument {
   const s3 = arch("s-s3", "s3", 5, 4, "S3 media store");
 
   return {
-    version: 1,
+    version: SCHEMA_VERSION,
     name: "hero",
     camera: { x: 0, y: 0, scale: 1 },
     strokes: [],
@@ -166,7 +167,7 @@ export function buildMobileHeroDocument(): CanvasDocument {
   const redis = arch("s-redis", "redis", 2, 0, "Redis cache");
 
   return {
-    version: 1,
+    version: SCHEMA_VERSION,
     name: "hero-mobile",
     camera: { x: 0, y: 0, scale: 1 },
     strokes: [],

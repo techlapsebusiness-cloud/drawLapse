@@ -1,6 +1,8 @@
 import getStroke from "perfect-freehand";
 import { getShapeById, markCameraChanged, markPaperDirty, scene } from "./scene";
 import { bboxIntersectsView, clampZoom, toWorld, viewWorldAabb } from "./camera";
+import { spatialQuery } from "./spatial";
+import { connectorDrawOn, stepAlpha, stepVisible } from "./steps";
 import { PATH_FOCUS_OFF_OPACITY, PATH_FOCUS_WASH, pathFocusMode, withPathFocusDraw } from "./pathFocus";
 import { rotationOf } from "./geom";
 import { shapeCenter } from "./recognize";
@@ -13,10 +15,11 @@ import {
   isConnectorSelection,
   rotateHandlePos,
   selectedBendHandle,
+  selectedEndpointHandles,
   selectionFrame,
 } from "./selection";
 import { shapeLocalRect, strokeCenter } from "./shapes";
-import { currentPaper, wantsRough, roughCanvas, sketchOptions, arrowPathD, beginRoughPaint, endRoughPaint } from "./roughDraw";
+import { currentPaper, wantsRough, roughCanvas, sketchOptions, arrowPathD, beginRoughPaint, endRoughPaint, sketchEllipse, pruneDrawableCache } from "./roughDraw";
 import { isPrintInkActive } from "./theme";
 import {
   arrowLabelMaxWidth,
@@ -264,26 +267,31 @@ export function paintScene(ctx: CanvasRenderingContext2D, opts: PaintSceneOpts):
     ctx.translate(opts.camera.x, opts.camera.y);
     ctx.scale(opts.camera.scale, opts.camera.scale);
     const view = viewWorldAabb(opts.viewWidth, opts.viewHeight, opts.camera);
+    const visible = spatialQuery(view);
     beginRoughPaint(ctx);
     try {
       if (opts.grid) drawGrid(ctx, opts.camera, opts.viewWidth, opts.viewHeight);
       for (const shape of scene.shapes) {
         if (shape.kind !== "frame") continue;
-        if (!bboxIntersectsView(shape.bbox, view)) continue;
+        if (!visible.has(shape.id) && !bboxIntersectsView(shape.bbox, view)) continue;
+        if (!stepVisible(shape)) continue;
         drawShape(ctx, shape);
       }
       for (const shape of scene.shapes) {
         if (shape.kind === "frame") continue;
-        if (!bboxIntersectsView(shape.bbox, view)) continue;
+        if (!visible.has(shape.id) && !bboxIntersectsView(shape.bbox, view)) continue;
+        if (!stepVisible(shape)) continue;
         drawShape(ctx, shape);
       }
       for (const stroke of scene.strokes) {
-        if (!bboxIntersectsView(stroke.bbox, view)) continue;
+        if (!visible.has(stroke.id) && !bboxIntersectsView(stroke.bbox, view)) continue;
+        if (!stepVisible(stroke)) continue;
         drawStroke(ctx, stroke, true);
       }
       for (const connector of scene.connectors) {
         const box = connectorBbox(connector);
-        if (box && !bboxIntersectsView(box, view)) continue;
+        if (box && !visible.has(connector.id) && !bboxIntersectsView(box, view)) continue;
+        if (!stepVisible(connector)) continue;
         drawConnector(ctx, connector);
       }
       if (opts.selection) {
@@ -294,6 +302,7 @@ export function paintScene(ctx: CanvasRenderingContext2D, opts: PaintSceneOpts):
       endRoughPaint();
       pruneStrokeOutlineCache();
       pruneConnectorCache();
+      pruneDrawableCache(new Set([...scene.shapes.map((s) => s.id), ...scene.strokes.map((s) => s.id)]));
     }
   });
 }
@@ -334,14 +343,10 @@ function drawPaper(): void {
     viewWidth,
     viewHeight,
     pixelRatio: dpr,
-    grid: true,
+    grid: useUI.getState().showGrid,
     selection: true,
   });
 
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, monospace";
-  ctx.fillStyle = currentPaper().zoom;
-  ctx.fillText(`${scene.camera.scale.toFixed(2)}×`, 16, 22);
 }
 
 function drawWet(): void {
@@ -478,6 +483,8 @@ export function drawStroke(
   if (stroke.points.length === 0) return;
   const mode = pathFocusMode("stroke", stroke.id);
   ctx.save();
+  ctx.globalAlpha *= stepAlpha(stroke);
+  if (stroke.highlighter) ctx.globalCompositeOperation = "multiply";
   if (mode === "off") ctx.globalAlpha *= PATH_FOCUS_OFF_OPACITY;
   const angle = rotationOf(stroke);
   if (angle !== 0) {
@@ -589,6 +596,11 @@ function drawStrokeRaw(
     return;
   }
 
+  if (lineStyleOf(stroke) !== "solid") {
+    drawStyledWet(ctx, stroke);
+    return;
+  }
+
   const path = buildStrokePath(stroke);
   if (!path) {
     drawInkDot(ctx, stroke, tip);
@@ -596,6 +608,41 @@ function drawStrokeRaw(
   }
   ctx.fillStyle = stroke.color;
   ctx.fill(path);
+}
+
+function strokeCenterline(ctx: CanvasRenderingContext2D, points: readonly Point[]): void {
+  const first = points[0];
+  if (!first || points.length < 2) return;
+  ctx.beginPath();
+  ctx.moveTo(first.x, first.y);
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i];
+    if (p) ctx.lineTo(p.x, p.y);
+  }
+  ctx.stroke();
+}
+
+function drawStyledWet(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
+  const styled = styledInkPaths(stroke);
+  ctx.save();
+  ctx.strokeStyle = stroke.color;
+  ctx.fillStyle = stroke.color;
+  ctx.lineWidth = Math.max(1, stroke.size);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  if (styled.kind === "dots") {
+    for (const dot of styled.dots) {
+      ctx.beginPath();
+      ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+  for (const poly of styled.polylines) {
+    if (poly) strokeCenterline(ctx, poly);
+  }
+  ctx.restore();
 }
 
 function drawNibTip(ctx: CanvasRenderingContext2D, tip: Point, size: number, color: string): void {
@@ -635,8 +682,9 @@ function fillForShape(shape: Shape): string | null {
   if (shape.kind === "frame") {
     return isPrintInkActive() ? "rgba(30, 30, 30, 0.08)" : "rgba(105, 101, 219, 0.06)";
   }
+  if (shape.fill === "solid") return shape.fillColor ?? shape.color;
   if (shape.fill !== "tint") return null;
-  return hexTint(shape.color, 0.14);
+  return hexTint(shape.fillColor ?? shape.color, 0.14);
 }
 
 function drawFocusWash(ctx: CanvasRenderingContext2D, shape: Shape): void {
@@ -648,6 +696,7 @@ function drawFocusWash(ctx: CanvasRenderingContext2D, shape: Shape): void {
 function drawShape(ctx: CanvasRenderingContext2D, shape: Shape): void {
   const mode = pathFocusMode("shape", shape.id);
   ctx.save();
+  ctx.globalAlpha *= stepAlpha(shape);
   if (mode === "off") ctx.globalAlpha *= PATH_FOCUS_OFF_OPACITY;
   const angle = rotationOf(shape);
   if (angle !== 0) {
@@ -669,13 +718,16 @@ function drawShapeRaw(ctx: CanvasRenderingContext2D, shape: Shape): void {
     shape.kind !== "image" &&
     shape.kind !== "text" &&
     !(shape.kind === "stamp" && shape.stampStyle === "arch");
+  const hatch = shape.fillHatch === "hachure" || shape.fillHatch === "cross-hatch" ? shape.fillHatch : "solid";
   if (sketch && shape.kind === "circle") {
-    roughCanvas(ctx).ellipse(
+    sketchEllipse(
+      ctx,
+      shape.id,
       shape.cx,
       shape.cy,
       Math.max(2, shape.rx * 2),
       Math.max(2, shape.ry * 2),
-      sketchOptions(shape.id, shape.color, shape.size, fill),
+      sketchOptions(shape.id, shape.color, shape.size, fill, false, undefined, hatch),
     );
     drawShapeLabel(ctx, shape);
     return;
@@ -1142,6 +1194,17 @@ function drawSelection(
       ctx.fillRect(corner.x - hs / 2, corner.y - hs / 2, hs, hs);
       ctx.strokeRect(corner.x - hs / 2, corner.y - hs / 2, hs, hs);
     }
+    const mids = [
+      { x: (corners[0]!.x + corners[1]!.x) / 2, y: (corners[0]!.y + corners[1]!.y) / 2 },
+      { x: (corners[1]!.x + corners[2]!.x) / 2, y: (corners[1]!.y + corners[2]!.y) / 2 },
+      { x: (corners[2]!.x + corners[3]!.x) / 2, y: (corners[2]!.y + corners[3]!.y) / 2 },
+      { x: (corners[3]!.x + corners[0]!.x) / 2, y: (corners[3]!.y + corners[0]!.y) / 2 },
+    ];
+    const ms = hs * 0.85;
+    for (const mid of mids) {
+      ctx.fillRect(mid.x - ms / 2, mid.y - ms / 2, ms, ms);
+      ctx.strokeRect(mid.x - ms / 2, mid.y - ms / 2, ms, ms);
+    }
   }
 
   if (!arrowLike) {
@@ -1213,6 +1276,11 @@ function drawSelection(
 
   const bend = selectedBendHandle();
   if (bend) drawBendHandle(ctx, bend.x, bend.y, scale);
+  const ends = selectedEndpointHandles();
+  if (ends) {
+    drawBendHandle(ctx, ends.from.x, ends.from.y, scale);
+    drawBendHandle(ctx, ends.to.x, ends.to.y, scale);
+  }
   ctx.restore();
 }
 
@@ -1300,11 +1368,43 @@ function drawLasso(ctx: CanvasRenderingContext2D, points: { x: number; y: number
   ctx.restore();
 }
 
+function trimPolyline(pts: readonly Vec2[], t: number): Vec2[] {
+  if (t >= 0.999 || pts.length < 2) return [...pts];
+  if (t <= 0) return pts[0] ? [pts[0]] : [];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    if (!a || !b) continue;
+    total += Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  const target = total * t;
+  const out: Vec2[] = [];
+  let acc = 0;
+  out.push(pts[0]!);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    const seg = Math.hypot(b.x - a.x, b.y - a.y);
+    if (acc + seg >= target) {
+      const u = seg < 1e-6 ? 1 : (target - acc) / seg;
+      out.push({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
+      return out;
+    }
+    out.push(b);
+    acc += seg;
+  }
+  return out;
+}
+
 function drawConnector(ctx: CanvasRenderingContext2D, connector: Connector): void {
-  const pts = connectorPath(connector);
-  if (!pts) return;
+  const raw = connectorPath(connector);
+  if (!raw) return;
+  const pts = trimPolyline(raw, connectorDrawOn(connector));
+  if (pts.length < 2) return;
   const mode = pathFocusMode("connector", connector.id);
   ctx.save();
+  ctx.globalAlpha *= stepAlpha(connector);
   if (mode === "off") ctx.globalAlpha *= PATH_FOCUS_OFF_OPACITY;
   const start = pts[0];
   const end = pts[pts.length - 1];

@@ -6,7 +6,16 @@ export type LicensePayload = {
   exp: number;
 };
 
+export type LicenseSnapshot = {
+  tier: LicenseTier;
+  periodEnd: number | null;
+  cancelAtPeriodEnd: boolean;
+  email?: string;
+  name?: string;
+};
+
 const STORAGE_KEY = "ic-license";
+const SERVER_KEY = "ic-server-license";
 const PUBLIC_SPKI_B64 =
   "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHfvdvDCR/Xu9swRS8VbXzfM2xhVS9DE7PVnKWbdEAPhNKcLes+w7Zl2pMfrqZsAu++mM5xkTcsBgrMxQ95lVrA==";
 
@@ -63,7 +72,36 @@ export async function verifyLicenseKey(key: string): Promise<LicensePayload | nu
   }
 }
 
+export function readServerLicense(): LicenseSnapshot | null {
+  try {
+    const raw = localStorage.getItem(SERVER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LicenseSnapshot;
+    if (parsed.tier !== "pro" && parsed.tier !== "free") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function persistServerLicense(snapshot: LicenseSnapshot | null): void {
+  try {
+    if (snapshot) localStorage.setItem(SERVER_KEY, JSON.stringify(snapshot));
+    else localStorage.removeItem(SERVER_KEY);
+  } catch {
+    /* ignore */
+  }
+  notify();
+}
+
+function serverIsPro(snapshot: LicenseSnapshot | null): boolean {
+  if (!snapshot || snapshot.tier !== "pro") return false;
+  if (snapshot.periodEnd && snapshot.periodEnd < Date.now()) return false;
+  return true;
+}
+
 export async function currentTier(): Promise<LicenseTier> {
+  if (serverIsPro(readServerLicense())) return "pro";
   const key = readStoredLicenseKey();
   if (!key) return "free";
   const payload = await verifyLicenseKey(key);
@@ -72,6 +110,10 @@ export async function currentTier(): Promise<LicenseTier> {
 
 export function paymentLink(): string {
   return import.meta.env.VITE_RAZORPAY_PAYMENT_LINK ?? "";
+}
+
+export function checkoutReady(): boolean {
+  return Boolean(import.meta.env.VITE_API_URL);
 }
 
 async function importPublicKey(): Promise<CryptoKey> {

@@ -28,11 +28,23 @@ export type Stroke = {
   frameId?: string;
   /** Pencil line style. Missing reads as solid so v1 files stay valid. */
   lineStyle?: InkLineStyle;
+  /** Innermost group first, outermost last. Missing or empty means ungrouped. */
+  groupIds?: string[];
+  locked?: boolean;
+  /** 0..1. Missing reads as 1. */
+  opacity?: number;
+  /** Soft highlighter ink — multiply blend, no recognition. */
+  highlighter?: boolean;
+  /** Reveal order for step playback. Missing or 0 = always visible. */
+  step?: number;
 };
 
 export type Vec2 = { x: number; y: number };
 
-export type FillMode = "none" | "tint";
+export type FillMode = "none" | "tint" | "solid";
+export type FillHatch = "solid" | "hachure" | "cross-hatch";
+export type FlowMotion = { speed?: number; density?: number; reverse?: boolean };
+export type PulseMotion = { hz?: number; enabled?: boolean };
 export type ConnectorRoute = "straight" | "curve" | "z";
 export type ArrowEnd = "none" | "arrow";
 export type TextAlign = "left" | "center" | "right";
@@ -124,7 +136,16 @@ type ShapeCommon = {
   /** Whole-box type style. Missing fields keep the current look. */
   textStyle?: TextStyle;
   fill?: FillMode;
+  fillColor?: string;
+  fillHatch?: FillHatch;
   frameId?: string;
+  /** Innermost group first, outermost last. Missing or empty means ungrouped. */
+  groupIds?: string[];
+  locked?: boolean;
+  /** 0..1. Missing reads as 1. */
+  opacity?: number;
+  step?: number;
+  pulse?: PulseMotion;
 };
 
 export type CircleShape = ShapeCommon & {
@@ -212,6 +233,10 @@ export type Connector = {
   bend?: Vec2;
   startArrow?: ArrowEnd;
   endArrow?: ArrowEnd;
+  locked?: boolean;
+  opacity?: number;
+  step?: number;
+  flow?: FlowMotion;
 };
 
 export type DraftBindEnd = { id: string; point: Vec2 };

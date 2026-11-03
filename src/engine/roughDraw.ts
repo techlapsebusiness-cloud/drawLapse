@@ -39,9 +39,11 @@ export function sketchOptions(
   fill?: string | null,
   dashed?: boolean,
   strokeWidth?: number,
+  fillStyle?: "solid" | "hachure" | "cross-hatch" | "crossHatch",
 ): Options {
   const slop = useUI.getState().sloppiness;
   const { roughness, bowing } = SLOP_OPTS[slop];
+  const hatch = fillStyle === "cross-hatch" ? "crossHatch" : fillStyle;
   return {
     roughness,
     bowing,
@@ -49,10 +51,39 @@ export function sketchOptions(
     stroke: color,
     strokeWidth: strokeWidth ?? Math.max(1.4, size * 0.55),
     fill: fill ?? undefined,
-    fillStyle: fill ? "solid" : undefined,
+    fillStyle: fill ? (hatch ?? "solid") : undefined,
     strokeLineDash: dashed ? [10, 7] : undefined,
     disableMultiStroke: Boolean(dashed) || slop === 0,
   };
+}
+
+const drawableCache = new Map<string, { key: string; drawing: Drawable }>();
+
+function cacheKey(kind: string, args: unknown[], opts: Options): string {
+  return `${kind}:${JSON.stringify(args)}:${opts.seed}:${opts.stroke}:${opts.strokeWidth}:${opts.fill}:${opts.fillStyle}:${opts.roughness}`;
+}
+
+export function sketchEllipse(
+  ctx: CanvasRenderingContext2D,
+  id: string,
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  opts: Options,
+): void {
+  const key = cacheKey("ellipse", [cx, cy, w, h], opts);
+  const hit = drawableCache.get(id);
+  const drawing = hit?.key === key ? hit.drawing : sketchGen.ellipse(cx, cy, w, h, opts);
+  if (!hit || hit.key !== key) drawableCache.set(id, { key, drawing });
+  roughCanvas(ctx).draw(drawing);
+}
+
+export function pruneDrawableCache(liveIds: Set<string>): void {
+  if (drawableCache.size < 400) return;
+  for (const id of drawableCache.keys()) {
+    if (!liveIds.has(id)) drawableCache.delete(id);
+  }
 }
 
 export function arrowPathD(points: readonly Vec2[], curveControl?: Vec2): string {

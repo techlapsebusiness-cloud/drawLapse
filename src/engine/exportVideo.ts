@@ -1,11 +1,14 @@
 import { Muxer, ArrayBufferTarget } from "mp4-muxer";
-import { exportBackgroundFill, exportBounds, withPrintInk, type PageBackground, type PageSource } from "./export";
+import { exportBackgroundFill, exportBounds, withPrintInk, type PageBackground, type PageSource, type WorldBox } from "./export";
 import { fillNeedsPrintInk } from "./theme";
 import { preloadSceneImages } from "./images";
+import { currentTier } from "../license";
 import { drawLive } from "./live";
 import { getDocName } from "./persist";
 import { paintScene } from "./render";
 import { scene } from "./scene";
+import { connectorBbox } from "./connectors";
+import { maxStep, stepVisible } from "./steps";
 import type { Camera } from "./types";
 
 export type VideoSizeId = "720p" | "1080p" | "square";
@@ -16,6 +19,10 @@ export type VideoExportSettings = {
   durationSec: VideoDuration;
   size: VideoSizeId;
   background: PageBackground;
+  /** Draw the live layer. Off exports a still frame of the diagram at full quality. */
+  motion: boolean;
+  /** 0.5 = slower, 2 = faster. Loop length stays `durationSec`. */
+  motionScale?: number;
   watermark?: boolean;
 };
 
@@ -37,6 +44,8 @@ export const DEFAULT_VIDEO: VideoExportSettings = {
   durationSec: 4,
   size: "720p",
   background: "theme",
+  motion: true,
+  motionScale: 1,
   watermark: true,
 };
 
@@ -66,14 +75,35 @@ function outputSize(settings: VideoExportSettings): { w: number; h: number } {
   return { w: even(size.w), h: even(size.h) };
 }
 
-function videoLayout(settings: VideoExportSettings, outW: number, outH: number): {
+function stepBounds(at: number): WorldBox | null {
+  if (maxStep() <= 0) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const add = (box: readonly [number, number, number, number] | null): void => {
+    if (!box) return;
+    minX = Math.min(minX, box[0]);
+    minY = Math.min(minY, box[1]);
+    maxX = Math.max(maxX, box[2]);
+    maxY = Math.max(maxY, box[3]);
+  };
+  for (const shape of scene.shapes) if (stepVisible(shape, at)) add(shape.bbox);
+  for (const stroke of scene.strokes) if (stepVisible(stroke, at)) add(stroke.bbox);
+  for (const connector of scene.connectors) if (stepVisible(connector, at)) add(connectorBbox(connector));
+  if (!Number.isFinite(minX)) return null;
+  return { x: minX - 24, y: minY - 24, w: Math.max(1, maxX - minX + 48), h: Math.max(1, maxY - minY + 48) };
+}
+
+function videoLayout(settings: VideoExportSettings, outW: number, outH: number, tMs = 0): {
   camera: Camera;
   dx: number;
   dy: number;
   drawW: number;
   drawH: number;
 } {
-  const bounds = exportBounds(settings.source);
+  const at = settings.durationSec > 0 ? tMs / (settings.durationSec * 1000) : 1;
+  const bounds = stepBounds(at) ?? exportBounds(settings.source);
   const pxPerWorld = Math.min(outW / bounds.w, outH / bounds.h);
   const drawW = bounds.w * pxPerWorld;
   const drawH = bounds.h * pxPerWorld;
@@ -92,7 +122,7 @@ function videoLayout(settings: VideoExportSettings, outW: number, outH: number):
   };
 }
 
-function createVideoCanvas(settings: VideoExportSettings): HTMLCanvasElement {
+export function createVideoCanvas(settings: VideoExportSettings): HTMLCanvasElement {
   const { w, h } = outputSize(settings);
   const canvas = document.createElement("canvas");
   canvas.width = w;
@@ -107,9 +137,12 @@ export function paintVideoFrame(canvas: HTMLCanvasElement, settings: VideoExport
   const h = canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const pageFill = exportBackgroundFill(settings.background);
-  ctx.fillStyle = pageFill;
-  ctx.fillRect(0, 0, w, h);
-  const { camera, dx, dy, drawW, drawH } = videoLayout(settings, w, h);
+  if (settings.background === "transparent") ctx.clearRect(0, 0, w, h);
+  else {
+    ctx.fillStyle = pageFill;
+    ctx.fillRect(0, 0, w, h);
+  }
+  const { camera, dx, dy, drawW, drawH } = videoLayout(settings, w, h, tMs);
   ctx.save();
   ctx.beginPath();
   ctx.rect(dx, dy, drawW, drawH);
@@ -124,7 +157,11 @@ export function paintVideoFrame(canvas: HTMLCanvasElement, settings: VideoExport
       selection: false,
       pathFocus: false,
     });
-    drawLive(ctx, tMs, undefined, { pathFocus: false });
+    // Rates quantize to the clip length so the final frame lands back on the first.
+    if (settings.motion) {
+      const scale = Math.max(0.25, settings.motionScale ?? 1);
+      drawLive(ctx, tMs, undefined, { pathFocus: false, loopSeconds: settings.durationSec / scale });
+    }
   });
   ctx.restore();
   if (settings.watermark) {
@@ -259,7 +296,7 @@ async function encodeWithWebCodecs(
       encoder.encode(frame, { keyFrame: i % (VIDEO_FPS * 2) === 0 });
       frame.close();
       onProgress?.({ frame: i + 1, total });
-      if (i % 4 === 3) await yieldToUi();
+      await yieldToUi();
     }
     throwIfAborted(signal);
     await encoder.flush();
@@ -338,6 +375,9 @@ export async function downloadVideo(
     onProgress?: (progress: VideoProgress) => void;
   },
 ): Promise<void> {
+  throwIfAborted(options?.signal);
+  const pro = (await currentTier()) === "pro";
+  settings = clampVideoSettings(settings, pro);
   throwIfAborted(options?.signal);
   await preloadSceneImages();
   throwIfAborted(options?.signal);

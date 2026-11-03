@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { toScreen } from "../engine/camera";
-import { bringForward, sendBack } from "../engine/layout";
+import { alignSelection, distributeSelection } from "../engine/align";
+import { opacityOf } from "../engine/element";
+import { canGroup, canUngroup, groupSelection, ungroupSelection } from "../engine/groups";
+import { bringToFront, sendToBack } from "../engine/layout";
 import {
   applyStyleToSelection,
   deleteHandlePos,
@@ -10,6 +13,8 @@ import {
   selectedShapes,
   selectedStrokes,
   selectionFrame,
+  selectionIsLocked,
+  toggleLockSelection,
 } from "../engine/selection";
 import { getCameraEpoch, getSelectionEpoch, scene, subscribeCamera, subscribeSelection } from "../engine/scene";
 import { isTextStyleHost, isTextEditing, resolveTextStyle, TEXT_SIZE_PRESETS } from "../engine/text";
@@ -41,7 +46,16 @@ function inspect() {
     count,
     color: first?.color,
     size: first?.size,
-    fill: shapes.some((s) => s.fill === "tint"),
+    fill: shapes.find((s) => s.fill)?.fill ?? "none",
+    fillHatch: shapes.find((s) => s.fillHatch)?.fillHatch ?? "solid",
+    opacity: first ? opacityOf(first) : 1,
+    locked: selectionIsLocked(),
+    canGroup: canGroup(),
+    canUngroup: canUngroup(),
+    hasStamp: shapes.some((s) => s.kind === "stamp"),
+    step: first && "step" in first ? first.step ?? 0 : 0,
+    flow: connectors[0]?.flow,
+    pulse: shapes.find((s) => s.kind === "stamp")?.pulse,
     hasInk:
       !textOnly &&
       (strokes.length > 0 || shapes.some((s) => s.kind !== "image") || connectors.length > 0),
@@ -255,8 +269,9 @@ export function SelectionBar({ floating = true }: { floating?: boolean }) {
     setNibSize(next);
     applyStyleToSelection({ size: next });
   };
-  const toggleFill = (): void => {
-    const next = info.fill ? "none" : "tint";
+  const cycleFill = (): void => {
+    const order = ["none", "tint", "solid"] as const;
+    const next = order[(order.indexOf(info.fill === "solid" || info.fill === "tint" ? info.fill : "none") + 1) % order.length] ?? "none";
     setFill(next);
     applyStyleToSelection({ fill: next });
   };
@@ -408,12 +423,25 @@ export function SelectionBar({ floating = true }: { floating?: boolean }) {
           <button
             type="button"
             className={styles.action}
-            aria-pressed={info.fill}
-            title={info.fill ? "Tint on" : "No fill"}
-            onClick={toggleFill}
+            aria-pressed={info.fill !== "none"}
+            title={`Fill · ${info.fill}`}
+            onClick={cycleFill}
           >
-            Fill
+            {info.fill === "solid" ? "Solid" : info.fill === "tint" ? "Tint" : "Fill"}
           </button>
+          {info.fill === "solid" ? (
+            <button
+              type="button"
+              className={styles.action}
+              title="Hatch"
+              onClick={() => {
+                const next = info.fillHatch === "hachure" ? "cross-hatch" : info.fillHatch === "cross-hatch" ? "solid" : "hachure";
+                applyStyleToSelection({ fillHatch: next });
+              }}
+            >
+              {info.fillHatch === "hachure" ? "Hatch" : info.fillHatch === "cross-hatch" ? "Cross" : "Flat"}
+            </button>
+          ) : null}
         </>
       ) : null}
       {info.hasText && info.text ? (
@@ -534,14 +562,83 @@ export function SelectionBar({ floating = true }: { floating?: boolean }) {
         </>
       ) : null}
       <span className={styles.rule} aria-hidden="true" />
-      <div className={styles.seg} role="group" aria-label="Layer">
-        <button type="button" className={styles.iconBtn} title={`Bring forward — ${mod}]`} onClick={() => bringForward()}>
+      <div className={styles.seg} role="group" aria-label="Arrange">
+        <button type="button" className={styles.iconBtn} title={`Group — ${mod}G`} disabled={!info.canGroup} onClick={() => groupSelection()}>
+          G
+        </button>
+        <button type="button" className={styles.iconBtn} title={`Ungroup — ${mod}⇧G`} disabled={!info.canUngroup} onClick={() => ungroupSelection()}>
+          U
+        </button>
+        <button type="button" className={styles.iconBtn} title={`Bring to front — ${mod}]`} onClick={() => bringToFront()}>
           <LayerFrontIcon />
         </button>
-        <button type="button" className={styles.iconBtn} title={`Send back — ${mod}[`} onClick={() => sendBack()}>
+        <button type="button" className={styles.iconBtn} title={`Send to back — ${mod}[`} onClick={() => sendToBack()}>
           <LayerBackIcon />
         </button>
+        <button type="button" className={styles.iconBtn} title="Lock" aria-pressed={info.locked} onClick={() => toggleLockSelection()}>
+          {info.locked ? "L" : "l"}
+        </button>
       </div>
+      {info.count >= 2 ? (
+        <div className={styles.seg} role="group" aria-label="Align">
+          <button type="button" className={styles.action} title="Align left" onClick={() => alignSelection("x", "start")}>
+            L
+          </button>
+          <button type="button" className={styles.action} title="Align center" onClick={() => alignSelection("x", "center")}>
+            C
+          </button>
+          <button type="button" className={styles.action} title="Align right" onClick={() => alignSelection("x", "end")}>
+            R
+          </button>
+          {info.count >= 3 ? (
+            <button type="button" className={styles.action} title="Distribute" onClick={() => distributeSelection("x")}>
+              Dist
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <label className={styles.action} title="Opacity">
+        Op
+        <input
+          type="range"
+          min={0.15}
+          max={1}
+          step={0.05}
+          value={info.opacity}
+          aria-label="Opacity"
+          onChange={(event) => applyStyleToSelection({ opacity: Number(event.target.value) })}
+        />
+      </label>
+      {info.hasArrow ? (
+        <button
+          type="button"
+          className={styles.action}
+          aria-pressed={Boolean(info.flow?.reverse)}
+          title="Reverse flow"
+          onClick={() => applyStyleToSelection({ flow: { reverse: !info.flow?.reverse } })}
+        >
+          Flow
+        </button>
+      ) : null}
+      {info.hasStamp ? (
+        <button
+          type="button"
+          className={styles.action}
+          aria-pressed={info.pulse?.enabled !== false}
+          title="Pulse"
+          onClick={() => applyStyleToSelection({ pulse: { enabled: info.pulse?.enabled === false } })}
+        >
+          Pulse
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={styles.action}
+        title="Build-up step"
+        onClick={() => applyStyleToSelection({ step: (info.step ?? 0) + 1 })}
+      >
+        Step {info.step ?? 0}
+      </button>
     </div>
   );
 }

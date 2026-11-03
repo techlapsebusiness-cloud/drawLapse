@@ -1,12 +1,28 @@
-import { signInWithGoogle } from "../auth";
+import { useEffect, useState } from "react";
+import { currentUser, signInWithGoogle, syncSession } from "../auth";
 import { track } from "../analytics";
 import styles from "./AuthModal.module.css";
 
-export function AuthModal({ onSignedIn }: { onSignedIn: () => void }) {
-  const signIn = (): void => {
-    signInWithGoogle();
-    track("signup_complete");
-    onSignedIn();
+export function AuthModal({ error: gateError }: { error?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(gateError ?? "");
+
+  useEffect(() => {
+    setError(gateError ?? "");
+  }, [gateError]);
+
+  const signIn = async (): Promise<void> => {
+    setBusy(true);
+    setError("");
+    try {
+      const existing = currentUser();
+      if (existing) await syncSession(existing);
+      else await signInWithGoogle();
+      track("signup_complete");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-in failed.");
+      setBusy(false);
+    }
   };
 
   return (
@@ -34,9 +50,10 @@ export function AuthModal({ onSignedIn }: { onSignedIn: () => void }) {
             </ul>
           </div>
         </div>
-        <button className={styles.google} type="button" onClick={signIn}>
-          Continue with Google
+        <button className={styles.google} type="button" onClick={() => void signIn()} disabled={busy}>
+          {busy ? "Opening Google…" : "Continue with Google"}
         </button>
+        {error ? <p className={styles.error}>{error}</p> : null}
         <p className={styles.consent}>
           By signing in you consent to Techlapse storing your name, email, and subscription status,
           as set out in the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.

@@ -107,3 +107,68 @@ test("pad is only extra for zigzag and wavy", () => {
   assert.ok(inkStylePad("zigzag", 10) > 0);
   assert.ok(inkStylePad("wavy", 10) > 0);
 });
+
+test("wavy stays near amplitude on a noisy dense polyline", () => {
+  const size = 10;
+  const points: Point[] = [];
+  for (let i = 0; i < 250; i++) {
+    points.push(pt(i * 0.8, (i % 2 === 0 ? 1 : -1) * 0.3));
+  }
+  const stroke: Stroke = {
+    id: "s",
+    color: "#fff",
+    size,
+    points,
+    bbox: [0, 0, 200, 0],
+    lineStyle: "wavy",
+  };
+  const styled = styledInkPaths(stroke);
+  assert.equal(styled.kind, "ribbon");
+  if (styled.kind !== "ribbon") return;
+  const poly = styled.polylines[0] ?? [];
+  const wMax = poly.reduce((m, p) => Math.max(m, Math.abs(p.y)), 0);
+  assert.ok(wMax > size * WAVY_AMP * 0.55, `wavy too small ${wMax}`);
+  assert.ok(wMax < size * WAVY_AMP * 1.35, `wavy exploded ${wMax}`);
+});
+
+test("zigzag stays near amplitude on a noisy dense polyline", () => {
+  const size = 10;
+  const points: Point[] = [];
+  for (let i = 0; i < 250; i++) {
+    points.push(pt(i * 0.8, (i % 2 === 0 ? 1 : -1) * 0.3));
+  }
+  const stroke: Stroke = {
+    id: "s",
+    color: "#fff",
+    size,
+    points,
+    bbox: [0, 0, 200, 0],
+    lineStyle: "zigzag",
+  };
+  const styled = styledInkPaths(stroke);
+  assert.equal(styled.kind, "ribbon");
+  if (styled.kind !== "ribbon") return;
+  const poly = styled.polylines[0] ?? [];
+  const zMax = poly.reduce((m, p) => Math.max(m, Math.abs(p.y)), 0);
+  assert.ok(zMax > size * ZIGZAG_AMP * 0.55, `zigzag too small ${zMax}`);
+  assert.ok(zMax < size * ZIGZAG_AMP * 1.35, `zigzag exploded ${zMax}`);
+});
+
+test("sparse three-point polyline still makes a visible wave", () => {
+  const size = 10;
+  const stroke: Stroke = {
+    id: "s",
+    color: "#fff",
+    size,
+    points: [pt(0, 0), pt(80, 12), pt(160, 0)],
+    bbox: [0, 0, 160, 12],
+    lineStyle: "wavy",
+  };
+  const styled = styledInkPaths(stroke);
+  assert.equal(styled.kind, "ribbon");
+  if (styled.kind !== "ribbon") return;
+  const poly = styled.polylines[0] ?? [];
+  assert.ok(poly.length > 2, `resampled ${poly.length}`);
+  const wMax = poly.reduce((m, p) => Math.max(m, Math.abs(p.y)), 0);
+  assert.ok(wMax > size * WAVY_AMP * 0.35, `offset ~0 (${wMax})`);
+});

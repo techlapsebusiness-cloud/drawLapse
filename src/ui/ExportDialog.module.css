@@ -112,7 +112,8 @@
   background: var(--ui);
 }
 
-.preview img {
+.preview img,
+.previewCanvas {
   display: block;
   max-width: 100%;
   max-height: min(34vh, 300px);

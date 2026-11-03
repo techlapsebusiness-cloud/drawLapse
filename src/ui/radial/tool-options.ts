@@ -29,7 +29,7 @@ const SHAPES: readonly ShapeKind[] = [
   "frame",
   "stamp",
 ];
-const FILLS: readonly FillMode[] = ["none", "tint"];
+const FILLS: readonly FillMode[] = ["none", "tint", "solid"];
 const ROUTES: readonly ConnectorRoute[] = ["straight", "curve", "z"];
 const HEADS: readonly ConnectorEnds[] = ["none", "arrow", "both"];
 const TEXT_SIZES = [16, 20, 24, 32] as const;

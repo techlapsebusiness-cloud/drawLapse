@@ -1,12 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fitToContent } from "./engine/camera";
 import { bindInput } from "./engine/input";
 import { persistAutosave, restoreAutosave, seedStarterIfNeeded } from "./engine/persist";
-import { markPaperDirty } from "./engine/scene";
+import { getSelectionEpoch, markPaperDirty, scene, subscribeSelection } from "./engine/scene";
 import { startRenderer } from "./engine/render";
 import { BootSplash } from "./ui/BootSplash";
+import { AccountSheet } from "./ui/AccountSheet";
+import { CommandPalette } from "./ui/CommandPalette";
+import { ContextMenu } from "./ui/ContextMenu";
+import { DocumentsSheet } from "./ui/DocumentsSheet";
 import { ExportDialog } from "./ui/ExportDialog";
+import { Minimap } from "./ui/Minimap";
 import { ShortcutsModal } from "./ui/ShortcutsModal";
+import { StepsPanel } from "./ui/StepsPanel";
 import { Toolbar } from "./ui/Toolbar";
 import { useUI } from "./ui/store";
 import { PerfHud } from "./dev/PerfHud";
@@ -42,12 +48,15 @@ export default function App() {
   const wetRef = useRef<HTMLCanvasElement>(null);
   const tool = useUI((s) => s.tool);
   const selectMode = useUI((s) => s.selectMode);
+  const paperTheme = useUI((s) => s.paperTheme);
   const [splash, setSplash] = useState<"in" | "out" | "gone">("in");
   const seededRef = useRef(false);
+  useSyncExternalStore(subscribeSelection, getSelectionEpoch, getSelectionEpoch);
+  const selected = scene.selectedIds.length;
 
   useEffect(() => {
-    document.documentElement.dataset.paper = "night";
-  }, []);
+    document.documentElement.dataset.paper = paperTheme;
+  }, [paperTheme]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -119,19 +128,31 @@ export default function App() {
   }, [splash]);
 
   return (
-    <div className={styles.shell} data-paper="night">
+    <div className={styles.shell} data-paper={paperTheme}>
       <div
         ref={viewportRef}
         className={styles.viewport}
         data-ic-viewport=""
         data-tool={tool}
         data-select-mode={selectMode}
+        role="application"
+        aria-label="drawLapse canvas"
+        tabIndex={0}
       >
-        <canvas ref={paperRef} className={styles.layer} />
-        <canvas ref={liveRef} className={`${styles.layer} ${styles.live}`} />
-        <canvas ref={wetRef} className={`${styles.layer} ${styles.wet}`} />
+        <canvas ref={paperRef} className={styles.layer} aria-hidden="true" />
+        <canvas ref={liveRef} className={`${styles.layer} ${styles.live}`} aria-hidden="true" />
+        <canvas ref={wetRef} className={`${styles.layer} ${styles.wet}`} aria-hidden="true" />
+      </div>
+      <div className={styles.liveRegion} aria-live="polite">
+        {selected === 0 ? "Nothing selected" : `${selected} selected`}
       </div>
       <Toolbar />
+      <ContextMenu />
+      <CommandPalette />
+      <DocumentsSheet />
+      <StepsPanel />
+      <Minimap />
+      <AccountSheet />
       <ExportDialog />
       <ShortcutsModal />
       {import.meta.env.DEV ? <PerfHud /> : null}

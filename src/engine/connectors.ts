@@ -210,6 +210,22 @@ export function applyBend(
   return { route: "curve", bend: { x: wx, y: wy } };
 }
 
+/**
+ * Shift a connector's own geometry. Bound ends are owned by their shapes and deliberately
+ * left alone — they re-resolve from the shape on the next paint.
+ */
+export function translateConnector(connector: Connector, dx: number, dy: number): void {
+  if (!connector.fromId && connector.start) {
+    connector.start = { x: connector.start.x + dx, y: connector.start.y + dy };
+  }
+  if (!connector.toId && connector.end) {
+    connector.end = { x: connector.end.x + dx, y: connector.end.y + dy };
+  }
+  if (connector.bend) {
+    connector.bend = { x: connector.bend.x + dx, y: connector.bend.y + dy };
+  }
+}
+
 export function defaultCurveBend(start: Vec2, end: Vec2): Vec2 {
   const mx = (start.x + end.x) / 2;
   const my = (start.y + end.y) / 2;

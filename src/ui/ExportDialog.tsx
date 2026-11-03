@@ -12,6 +12,8 @@ import {
   type PageAlign,
   type PaperId,
 } from "../engine/export";
+import { downloadSvg } from "../engine/exportSvg";
+import { downloadGif } from "../engine/exportGif";
 import {
   DEFAULT_VIDEO,
   VIDEO_FPS,
@@ -79,6 +81,7 @@ function ExportDialogBody() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [videoPreview, setVideoPreview] = useState("");
+  const previewCanvasRef = useRef<HTMLCanvasElement>(null);
   const [progress, setProgress] = useState<VideoProgress | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -99,20 +102,40 @@ function ExportDialogBody() {
   useEffect(() => {
     if (mode !== "video") return;
     let cancelled = false;
+    let raf = 0;
     void preloadSceneImages()
-      .then(() => {
+      .then(async () => {
         if (cancelled) return;
         try {
           setVideoPreview(previewVideoFrame(video));
         } catch {
           setVideoPreview("");
         }
+        const { createVideoCanvas, paintVideoFrame } = await import("../engine/exportVideo");
+        if (cancelled) return;
+        const source = createVideoCanvas(video);
+        const target = previewCanvasRef.current;
+        if (!target) return;
+        const ctx = target.getContext("2d");
+        if (!ctx) return;
+        target.width = Math.min(480, source.width);
+        target.height = Math.round((target.width / source.width) * source.height);
+        const start = performance.now();
+        const tick = (now: number): void => {
+          if (cancelled) return;
+          const t = video.motion ? ((now - start) / 1000) % video.durationSec : 0;
+          paintVideoFrame(source, video, t * 1000);
+          ctx.drawImage(source, 0, 0, target.width, target.height);
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
       })
       .catch(() => {
         if (!cancelled) setVideoPreview("");
       });
     return () => {
       cancelled = true;
+      cancelAnimationFrame(raf);
     };
   }, [mode, video]);
 
@@ -190,7 +213,7 @@ function ExportDialogBody() {
             <p className={styles.sub}>
               {mode === "video"
                 ? "Download a short loop of the live diagram. Arrows, stamps, and architecture logos stay in motion."
-                : "Images keep the current canvas theme. Print and PDF use a white page. Footer is always included."}
+                : "Theme, white, or transparent. Print and PDF use a white page. Footer is always included."}
             </p>
           </div>
           <button type="button" className={styles.close} aria-label="Close export" disabled={videoBusy} onClick={close}>
@@ -228,15 +251,16 @@ function ExportDialogBody() {
             ) : (
               <div className={styles.previewEmpty}>Could not build preview</div>
             )
-          ) : videoPreview ? (
-            <img src={videoPreview} alt="Video frame preview" />
           ) : (
-            <div className={styles.previewEmpty}>Could not build preview</div>
+            <>
+              <canvas ref={previewCanvasRef} className={styles.previewCanvas} aria-label="Animated video preview" />
+              {!videoPreview ? <div className={styles.previewEmpty}>Could not build preview</div> : null}
+            </>
           )}
           <span className={styles.previewCap}>
             {mode === "page"
               ? `${paperLabel} · ${paper.w.toFixed(0)} × ${paper.h.toFixed(0)} mm`
-              : `${video.durationSec}s · ${VIDEO_FPS}fps · live motion · ${size.w} × ${size.h}`}
+              : `${video.durationSec}s · ${VIDEO_FPS}fps · ${video.motion ? "live motion" : "still"} · ${size.w} × ${size.h}`}
           </span>
         </div>
 
@@ -355,6 +379,21 @@ function ExportDialogBody() {
             </fieldset>
 
             <fieldset className={styles.field}>
+              <legend>Background</legend>
+              <div className={styles.chips}>
+                <Chip pressed={settings.background === "theme"} onClick={() => patch({ background: "theme" })}>
+                  Theme
+                </Chip>
+                <Chip pressed={settings.background === "white"} onClick={() => patch({ background: "white" })}>
+                  White
+                </Chip>
+                <Chip pressed={settings.background === "transparent"} onClick={() => patch({ background: "transparent" })}>
+                  Transparent
+                </Chip>
+              </div>
+            </fieldset>
+
+            <fieldset className={styles.field}>
               <legend>Grid</legend>
               <div className={styles.chips}>
                 <Chip pressed={!settings.grid} onClick={() => patch({ grid: false })}>
@@ -428,10 +467,39 @@ function ExportDialogBody() {
                 <Chip pressed={video.background === "white"} onClick={() => patchVideo({ background: "white" })}>
                   White
                 </Chip>
+                <Chip pressed={video.background === "transparent"} onClick={() => patchVideo({ background: "transparent" })}>
+                  Transparent
+                </Chip>
               </div>
             </fieldset>
 
-            {!hasMotion ? (
+            <fieldset className={styles.field}>
+              <legend>Motion</legend>
+              <div className={styles.chips}>
+                <Chip pressed={video.motion} onClick={() => patchVideo({ motion: true })}>
+                  Live
+                </Chip>
+                <Chip pressed={!video.motion} onClick={() => patchVideo({ motion: false })}>
+                  Still
+                </Chip>
+              </div>
+            </fieldset>
+
+            <fieldset className={styles.field}>
+              <legend>Speed</legend>
+              <div className={styles.chips}>
+                {([0.5, 1, 2] as const).map((scale) => (
+                  <Chip
+                    key={scale}
+                    pressed={(video.motionScale ?? 1) === scale}
+                    onClick={() => patchVideo({ motionScale: scale })}
+                  >
+                    {scale === 0.5 ? "½×" : scale === 2 ? "2×" : "1×"}
+                  </Chip>
+                ))}
+              </div>
+            </fieldset>
+            {video.motion && !hasMotion ? (
               <p className={styles.hint}>Add arrows or components to see motion in the video.</p>
             ) : null}
             {pro ? null : (
@@ -485,6 +553,14 @@ function ExportDialogBody() {
               >
                 {busy === "pdf" ? "Saving…" : "PDF"}
               </button>
+              <button
+                type="button"
+                className={styles.action}
+                disabled={Boolean(busy)}
+                onClick={() => void run("svg", () => downloadSvg(settings))}
+              >
+                {busy === "svg" ? "Saving…" : "SVG"}
+              </button>
             </>
           ) : (
             <>
@@ -500,7 +576,25 @@ function ExportDialogBody() {
                 <button type="button" className={styles.action} onClick={cancelVideo}>
                   Cancel
                 </button>
-              ) : null}
+              ) : (
+                <button
+                  type="button"
+                  className={styles.action}
+                  disabled={Boolean(busy)}
+                  onClick={() =>
+                    void run("gif", async () => {
+                      const ac = new AbortController();
+                      abortRef.current = ac;
+                      await downloadGif(clampVideoSettings(video, pro), {
+                        signal: ac.signal,
+                        onProgress: setProgress,
+                      });
+                    })
+                  }
+                >
+                  {busy === "gif" ? "Saving…" : "GIF"}
+                </button>
+              )}
             </>
           )}
         </div>

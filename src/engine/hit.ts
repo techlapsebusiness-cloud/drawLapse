@@ -1,8 +1,10 @@
 import { arrowShapePath, connectorPath } from "./connectors";
+import { isLocked } from "./element";
 import { distPointToSegment, rotatePoint, rotationOf } from "./geom";
 import { inkStylePad, lineStyleOf } from "./inkStyle";
 import { pointHitsShape } from "./recognize";
 import { shapeCenter, strokeCenter } from "./shapes";
+import { spatialAt } from "./spatial";
 import type { Connector, Shape, Stroke } from "./types";
 
 export { distPointToSegment };
@@ -47,9 +49,12 @@ export function hitTestStrokes(
   y: number,
   extra = 0,
 ): number {
+  const nearby = spatialAt(x, y, Math.max(48, extra * 2));
   for (let i = strokes.length - 1; i >= 0; i--) {
     const stroke = strokes[i];
-    if (stroke && hitTestStroke(stroke, x, y, extra)) return i;
+    if (!stroke || isLocked(stroke)) continue;
+    if (nearby.size > 0 && !nearby.has(stroke.id)) continue;
+    if (hitTestStroke(stroke, x, y, extra)) return i;
   }
   return -1;
 }
@@ -103,9 +108,12 @@ export function hitTestShape(shape: Shape, x: number, y: number, extra = 0): boo
 }
 
 export function hitTestShapes(shapes: readonly Shape[], x: number, y: number, extra = 0): number {
+  const nearby = spatialAt(x, y, Math.max(48, extra * 2));
   for (let i = shapes.length - 1; i >= 0; i--) {
     const shape = shapes[i];
-    if (shape && hitTestShape(shape, x, y, extra)) return i;
+    if (!shape || isLocked(shape)) continue;
+    if (nearby.size > 0 && !nearby.has(shape.id)) continue;
+    if (hitTestShape(shape, x, y, extra)) return i;
   }
   return -1;
 }
@@ -134,9 +142,12 @@ export function hitTestConnectors(
   y: number,
   extra = 0,
 ): number {
+  const nearby = spatialAt(x, y, Math.max(48, extra * 2));
   for (let i = connectors.length - 1; i >= 0; i--) {
     const connector = connectors[i];
-    if (connector && hitTestConnector(connector, x, y, extra)) return i;
+    if (!connector || isLocked(connector)) continue;
+    if (nearby.size > 0 && !nearby.has(connector.id)) continue;
+    if (hitTestConnector(connector, x, y, extra)) return i;
   }
   return -1;
 }

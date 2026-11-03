@@ -90,7 +90,7 @@ export function MorePopover({
 
 const ROW = 46;
 const SECTION = 28;
-const SINGLE_H = 9 * ROW + 3 * SECTION + 24;
+const SINGLE_H = 10 * ROW + 3 * SECTION + 24;
 
 type SectionCol = { label: string; rows: MenuRow[] };
 

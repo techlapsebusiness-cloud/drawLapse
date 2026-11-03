@@ -1,4 +1,5 @@
 import type { CanvasDocument } from "./persist";
+import { SCHEMA_VERSION } from "./migrate";
 import { createShapeFromBox, refreshShapeBbox } from "./shapes";
 import { ARCH_STAMP_H, ARCH_STAMP_W } from "./snap";
 import { fitTextShape } from "./text";
@@ -86,7 +87,7 @@ export function buildStarterDocument(): CanvasDocument {
   const help = label("t-help", 3 * COL - 40, 2 * ROW + 8, "?  shortcuts");
 
   return {
-    version: 1,
+    version: SCHEMA_VERSION,
     name: "Checkout",
     camera: { x: 0, y: 0, scale: 1 },
     strokes: [],

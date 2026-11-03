@@ -7,42 +7,47 @@
       "items": [
         {
           "title": "Live diagrams",
-          "detail": "Flow particles at about 86 world units per second, per-kind stamp motion, provider-logo animation on a live layer.",
+          "detail": "Flow particles, per-kind stamp motion, provider-logo animation on a live layer. Per-connector speed, density, and reverse.",
           "learn": "play-live-diagram"
         },
         {
           "title": "Video replay",
-          "detail": "Client-side looping MP4 or WebM of that same live renderer. Not stroke history, not hosted video.",
+          "detail": "Client-side looping MP4, WebM, or GIF of that same live renderer. Seamless loops. Optional step-based build-up.",
           "learn": "export-replay"
         },
         {
           "title": "Sketch and Arch",
-          "detail": "Dual modes. Pencil with pressure and tilt. 60+ architecture stamps drawn in-canvas.",
+          "detail": "Dual modes. Pencil with pressure, tilt, and highlighter. 60+ architecture stamps drawn in-canvas.",
           "learn": "arch-mode"
         },
         {
           "title": "Connectors",
-          "detail": "Bind to shapes. Straight, Curve, and Z routes. Mid-connector labels.",
+          "detail": "Bind to shapes on click. Straight, Curve, and Z routes. Draggable endpoints that rebind. Mid-connector labels.",
           "learn": "draw-connector"
         },
         {
           "title": "Stroke recognition",
-          "detail": "After a stroke commits, a closed loop may become a shape; a stroke between shapes may become a connector.",
+          "detail": "After a stroke commits, a closed loop may become a shape; a stroke between shapes may become a connector. Toggle in the side panel.",
           "learn": "stroke-recognition"
         },
         {
+          "title": "Canvas editing",
+          "detail": "Groups, align, lock, opacity, solid/hatch fill, context menu, system clipboard, part eraser, edge handles.",
+          "learn": ""
+        },
+        {
           "title": "Laser and search",
-          "detail": "Red trail that fades and is not saved. Find label or note across the canvas.",
+          "detail": "Red trail that fades and is not saved. Find label or note across the canvas. Command palette (⌘K).",
           "learn": "laser-pointer"
         },
         {
           "title": "Page export",
-          "detail": "Print, PNG, JPEG, PDF. Images keep Night. Print and PDF use a white page.",
+          "detail": "Print, PNG, JPEG, PDF, SVG. Theme, white, or transparent backgrounds. Multi-page PDF for large boards.",
           "learn": "page-export"
         },
         {
           "title": "Files on this device",
-          "detail": "IndexedDB autosave and JSON save/open. Drawings stay on your device.",
+          "detail": "Multi-document IndexedDB with thumbnails. JSON save/open. Drawings stay on your device.",
           "learn": "saved-locally"
         }
       ]
@@ -52,8 +57,13 @@
       "label": "Next",
       "items": [
         {
-          "title": "TODO",
-          "detail": "Placeholder. Maintainer: add the next concrete slice. No dates.",
+          "title": "Worker video encode",
+          "detail": "Move paint-and-encode off the main thread with OffscreenCanvas where the engine can follow.",
+          "learn": ""
+        },
+        {
+          "title": "Dirty-rect paper",
+          "detail": "Repaint only changed bounds on the paper layer if frame time still warrants it.",
           "learn": ""
         }
       ]
@@ -63,8 +73,13 @@
       "label": "Exploring",
       "items": [
         {
-          "title": "TODO",
-          "detail": "Placeholder. Maintainer: list uncertain ideas only. Not a commitment. No dates.",
+          "title": "Cross-type z-order",
+          "detail": "A single z on every element so ink can sit above shapes. Currently each bucket paints in a fixed pass.",
+          "learn": ""
+        },
+        {
+          "title": "Server-side license check",
+          "detail": "Export still verifies the signed key locally. A live server check would close the remaining client-only gap.",
           "learn": ""
         }
       ]

@@ -4,6 +4,7 @@ import { scheduleFrame } from "./frame";
 import { rotationOf } from "./geom";
 import { bboxIntersectsView } from "./camera";
 import { flowRadius } from "./mark";
+import { getLoopSeconds, quantizeFlowSpeed, quantizeHz, withLoop } from "./loop";
 import {
   PATH_FOCUS_OFF_OPACITY,
   PATH_FOCUS_PARTICLE_SCALE,
@@ -12,6 +13,7 @@ import {
 } from "./pathFocus";
 import { scene } from "./scene";
 import { shapeCenter } from "./shapes";
+import { isArchStamp } from "./stamps";
 import { seedFromId } from "./theme";
 import type { Shape, Vec2 } from "./types";
 
@@ -78,6 +80,9 @@ export function pointAlongPolyline(pts: readonly Vec2[], dist: number): Vec2 | n
   const total = polylineLength(pts);
   if (total < 1) return null;
   let remain = ((dist % total) + total) % total;
+  // Snap the wrap boundary: a particle a hair short of the full length belongs at the
+  // start, not pinned to the far end of an open path.
+  if (total - remain < 1e-6) remain = 0;
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1];
     const b = pts[i];
@@ -125,10 +130,9 @@ function withAlpha(color: string, alpha: number): string {
   return color;
 }
 
-function pillCount(length: number): number {
-  if (length < 48) return 2;
-  if (length < 160) return 3;
-  return 4;
+function pillCount(length: number, density = 1): number {
+  const base = length < 48 ? 2 : length < 160 ? 3 : 4;
+  return Math.max(1, Math.round(base * Math.max(0.25, density)));
 }
 
 function drawFlow(
@@ -138,12 +142,15 @@ function drawFlow(
   size: number,
   tMs: number,
   scale = 1,
+  flow?: { speed?: number; density?: number; reverse?: boolean },
 ): void {
   const len = polylineLength(pts);
   if (len < 16) return;
-  const n = pillCount(len);
+  const n = pillCount(len, flow?.density ?? 1);
   const spacing = len / n;
-  const offset = (tMs / 1000) * FLOW_SPEED;
+  const signed = FLOW_SPEED * (flow?.speed ?? 1) * (flow?.reverse ? -1 : 1);
+  const speed = quantizeFlowSpeed(Math.abs(signed), spacing) * Math.sign(signed || 1);
+  const offset = (tMs / 1000) * speed;
   const r = flowRadius(size) * scale;
   const alpha = scale;
   for (let i = 0; i < n; i++) {
@@ -163,8 +170,10 @@ function drawFlow(
 function drawStampPulse(ctx: CanvasRenderingContext2D, shape: Shape, tMs: number): void {
   if (shape.kind !== "stamp") return;
   const c = shapeCenter(shape);
+  if (shape.pulse?.enabled === false) return;
   const phase = ((seedFromId(shape.id) % 1000) / 1000) * Math.PI * 2;
-  const wave = Math.sin((tMs / 1000) * PULSE_HZ * Math.PI * 2 + phase);
+  const hz = shape.pulse?.hz ?? PULSE_HZ;
+  const wave = Math.sin((tMs / 1000) * quantizeHz(hz) * Math.PI * 2 + phase);
   const scale = 1 + PULSE_AMP * wave;
   const opacity = 0.2 + 0.08 * wave;
   const rx = shape.w * 0.62 * scale;
@@ -191,9 +200,9 @@ export function drawLive(
   ctx: CanvasRenderingContext2D,
   tMs: number,
   view?: readonly [number, number, number, number],
-  opts?: { pathFocus?: boolean },
+  opts?: { pathFocus?: boolean; loopSeconds?: number | null },
 ): void {
-  withPathFocusDraw(opts?.pathFocus !== false, () => {
+  const paint = (): void => {
     const visible = (bbox: readonly [number, number, number, number] | null): boolean =>
       !view || (bbox !== null && bboxIntersectsView(bbox, view));
     ctx.save();
@@ -203,7 +212,7 @@ export function drawLive(
       if (!pts) continue;
       const mode = pathFocusMode("connector", connector.id);
       const scale = mode === "off" ? PATH_FOCUS_PARTICLE_SCALE : 1;
-      drawFlow(ctx, pts, connector.color, connector.size, tMs, scale);
+      drawFlow(ctx, pts, connector.color, connector.size, tMs, scale, connector.flow);
     }
     for (const shape of scene.shapes) {
       if (view && !bboxIntersectsView(shape.bbox, view)) continue;
@@ -227,11 +236,19 @@ export function drawLive(
       } else if (shape.kind === "stamp") {
         ctx.save();
         if (mode === "off") ctx.globalAlpha *= PATH_FOCUS_OFF_OPACITY;
-        if (shape.stampStyle === "arch") drawArchLive(ctx, shape, tMs);
-        else drawStampPulse(ctx, shape, tMs);
+        // A sketch stamp can end up carrying the arch style by restyling a selection;
+        // fall back to the pulse rather than leaving it the only motionless element.
+        if (shape.stampStyle === "arch" && isArchStamp(shape.stamp ?? "server")) {
+          drawArchLive(ctx, shape, tMs);
+        } else {
+          drawStampPulse(ctx, shape, tMs);
+        }
         ctx.restore();
       }
     }
     ctx.restore();
+  };
+  withLoop(opts?.loopSeconds ?? getLoopSeconds(), () => {
+    withPathFocusDraw(opts?.pathFocus !== false, paint);
   });
 }

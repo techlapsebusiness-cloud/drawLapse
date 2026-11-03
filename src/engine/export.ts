@@ -54,7 +54,7 @@ export type PaperId = "a4" | "letter" | "legal" | "a3" | "a5";
 export type PageSource = "drawing" | "view" | "selection";
 export type PageScaleMode = "fit" | "fit-width" | "actual" | "custom";
 export type PageAlign = "tl" | "t" | "tr" | "l" | "c" | "r" | "bl" | "b" | "br";
-export type PageBackground = "theme" | "white";
+export type PageBackground = "theme" | "white" | "transparent";
 
 export type ExportSettings = {
   source: PageSource;
@@ -136,6 +136,7 @@ function currentTheme(): PaperTheme {
 }
 
 export function exportBackgroundFill(background: PageBackground): string {
+  if (background === "transparent") return "rgba(0,0,0,0)";
   if (background === "white") return PAPER_THEMES.paper.paper;
   return PAPER_THEMES[currentTheme()].paper;
 }
@@ -203,8 +204,12 @@ export function rasterizeScene(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not create export canvas");
   const pageFill = fillFor(background);
-  ctx.fillStyle = pageFill;
-  ctx.fillRect(0, 0, w, h);
+  if (background !== "transparent") {
+    ctx.fillStyle = pageFill;
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    ctx.clearRect(0, 0, w, h);
+  }
   const camera: Camera = {
     x: -bounds.x * pxPerWorld,
     y: -bounds.y * pxPerWorld,
@@ -265,8 +270,12 @@ export function composePage(settings: ExportSettings, dpi = 150, guides = false)
   page.height = pageH;
   const ctx = page.getContext("2d");
   if (!ctx) throw new Error("Could not create page canvas");
-  ctx.fillStyle = fillFor(settings.background);
-  ctx.fillRect(0, 0, pageW, pageH);
+  if (settings.background !== "transparent") {
+    ctx.fillStyle = fillFor(settings.background);
+    ctx.fillRect(0, 0, pageW, pageH);
+  } else {
+    ctx.clearRect(0, 0, pageW, pageH);
+  }
   ctx.save();
   ctx.beginPath();
   ctx.rect(boxX, boxY, boxW, boxH);
@@ -320,26 +329,63 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number)
 }
 
 export async function downloadPng(settings: ExportSettings): Promise<void> {
-  const page = composePage({ ...settings, background: "theme" }, 150);
+  const page = composePage(settings, 150);
   const blob = await canvasToBlob(page, "image/png");
   downloadBlob(blob, `canvas-${fileStamp()}.png`);
 }
 
 export async function downloadJpeg(settings: ExportSettings): Promise<void> {
-  const page = composePage({ ...settings, background: "theme" }, 150);
+  const page = composePage({ ...settings, background: settings.background === "transparent" ? "white" : settings.background }, 150);
   const blob = await canvasToBlob(page, "image/jpeg", 0.92);
   downloadBlob(blob, `canvas-${fileStamp()}.jpg`);
 }
 
 export async function downloadPdf(settings: ExportSettings): Promise<void> {
-  const page = composePage({ ...settings, background: "white" }, 150);
-  const jpeg = await canvasToBlob(page, "image/jpeg", 0.92);
-  const bytes = new Uint8Array(await jpeg.arrayBuffer());
+  const pages = composePdfPages({ ...settings, background: "white" }, 150);
+  const encoded: { bytes: Uint8Array; w: number; h: number }[] = [];
+  for (const page of pages) {
+    const jpeg = await canvasToBlob(page, "image/jpeg", 0.92);
+    encoded.push({ bytes: new Uint8Array(await jpeg.arrayBuffer()), w: page.width, h: page.height });
+  }
   const paper = paperSizeMm(settings);
   const wPt = (paper.w / 25.4) * 72;
   const hPt = (paper.h / 25.4) * 72;
-  const blob = assemblePdf(bytes, page.width, page.height, wPt, hPt);
+  const blob = assemblePdf(encoded, wPt, hPt);
   downloadBlob(blob, `canvas-${fileStamp()}.pdf`);
+}
+
+function composePdfPages(settings: ExportSettings, dpi: number): HTMLCanvasElement[] {
+  if (settings.scale === "fit" || settings.scale === "fit-width") {
+    return [composePage(settings, dpi)];
+  }
+  const paper = paperSizeMm(settings);
+  const pageW = Math.max(1, Math.round((paper.w / 25.4) * dpi));
+  const pageH = Math.max(1, Math.round((paper.h / 25.4) * dpi));
+  const margin = Math.max(0, (settings.marginMm / 25.4) * dpi);
+  const boxW = Math.max(1, pageW - margin * 2);
+  const boxH = Math.max(1, pageH - margin * 2 - (FOOTER_MM / 25.4) * dpi);
+  const bounds = exportBounds(settings.source);
+  const pxPerWorldActual = dpi / 96;
+  const pxPerWorld =
+    settings.scale === "custom" ? pxPerWorldActual * (settings.customScale / 100) : pxPerWorldActual;
+  const drawing = rasterizeScene(bounds, pxPerWorld, settings.background, settings.grid);
+  const cols = Math.max(1, Math.ceil(drawing.width / boxW));
+  const rows = Math.max(1, Math.ceil(drawing.height / boxH));
+  if (cols * rows === 1) return [composePage(settings, dpi)];
+  const pages: HTMLCanvasElement[] = [];
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const page = composePage(settings, dpi);
+      const ctx = page.getContext("2d");
+      if (!ctx) continue;
+      ctx.fillStyle = fillFor("white");
+      ctx.fillRect(0, 0, page.width, page.height);
+      ctx.drawImage(drawing, margin - col * boxW, margin - row * boxH);
+      drawFooter(ctx, page.width, page.height - ((FOOTER_MM / 25.4) * dpi) / 2, dpi, footerFill("white"));
+      pages.push(page);
+    }
+  }
+  return pages.length > 0 ? pages : [composePage(settings, dpi)];
 }
 
 export async function printPage(settings: ExportSettings): Promise<void> {
@@ -386,14 +432,11 @@ img { width: 100%; height: 100%; display: block; object-fit: fill; }
 const encoder = new TextEncoder();
 
 function assemblePdf(
-  jpeg: Uint8Array,
-  pxW: number,
-  pxH: number,
+  pages: { bytes: Uint8Array; w: number; h: number }[],
   pageW: number,
   pageH: number,
 ): Blob {
   const enc = (s: string) => encoder.encode(s);
-  const content = `q ${pageW.toFixed(2)} 0 0 ${pageH.toFixed(2)} 0 0 cm /Im0 Do Q`;
   const parts: Uint8Array[] = [];
   const offsets = [0];
   let size = 0;
@@ -406,27 +449,35 @@ function assemblePdf(
     add(enc(text));
   };
 
+  const kids = pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
   add(enc("%PDF-1.4\n"));
   addObj("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-  addObj("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
-  addObj(
-    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`,
-  );
-  offsets.push(size);
-  add(
-    enc(
-      `4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pxW} /Height ${pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`,
-    ),
-  );
-  add(jpeg);
-  add(enc("\nendstream\nendobj\n"));
-  addObj(`5 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`);
+  addObj(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>\nendobj\n`);
+  pages.forEach((page, i) => {
+    const pageObj = 3 + i * 3;
+    const imageObj = 4 + i * 3;
+    const contentObj = 5 + i * 3;
+    const content = `q ${pageW.toFixed(2)} 0 0 ${pageH.toFixed(2)} 0 0 cm /Im${i} Do Q`;
+    addObj(
+      `${pageObj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Resources << /XObject << /Im${i} ${imageObj} 0 R >> >> /Contents ${contentObj} 0 R >>\nendobj\n`,
+    );
+    offsets.push(size);
+    add(
+      enc(
+        `${imageObj} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${page.w} /Height ${page.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.bytes.length} >>\nstream\n`,
+      ),
+    );
+    add(page.bytes);
+    add(enc("\nendstream\nendobj\n"));
+    addObj(`${contentObj} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`);
+  });
 
   const xrefPos = size;
+  const objCount = 2 + pages.length * 3;
   const pad10 = (n: number) => String(n).padStart(10, "0");
-  let xref = `xref\n0 6\n0000000000 65535 f \n`;
-  for (let i = 1; i <= 5; i++) xref += `${pad10(offsets[i] ?? 0)} 00000 n \n`;
-  add(enc(`${xref}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`));
+  let xref = `xref\n0 ${objCount + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objCount; i++) xref += `${pad10(offsets[i] ?? 0)} 00000 n \n`;
+  add(enc(`${xref}trailer\n<< /Size ${objCount + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`));
 
   const out = new Uint8Array(size);
   let offset = 0;

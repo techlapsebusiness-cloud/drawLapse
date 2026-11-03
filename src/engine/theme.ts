@@ -133,6 +133,12 @@ export function seedFromId(id: string): number {
 }
 
 export function readStoredPaper(): PaperTheme {
+  try {
+    const value = localStorage.getItem("ic-paper");
+    if (value === "cream" || value === "paper" || value === "night") return value;
+  } catch {
+    /* ignore */
+  }
   return "night";
 }
 

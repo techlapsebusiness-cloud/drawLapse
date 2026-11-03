@@ -9,8 +9,12 @@ lerna-debug.log*
 
 node_modules
 dist
+admin/dist
 dist-ssr
 *.local
+server/.env
+admin/.env
+firebase-adminsdk*.json
 learn/*.html
 go/*.html
 legal/*.html

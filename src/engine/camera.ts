@@ -1,5 +1,5 @@
 import { connectorPath } from "./connectors";
-import { markCameraChanged, scene } from "./scene";
+import { markCameraChanged, markPaperDirty, scene } from "./scene";
 import { TEST_RECT, ZOOM_MAX, ZOOM_MIN, type Camera } from "./types";
 
 export function clampZoom(scale: number): number {
@@ -127,6 +127,54 @@ export function fitToContent(
   scene.camera.x = viewWidth / 2 - cx * scale;
   scene.camera.y = viewHeight / 2 - cy * scale;
   markCameraChanged();
+}
+
+export function cameraForBox(
+  box: readonly [number, number, number, number],
+  viewWidth: number,
+  viewHeight: number,
+  padding = 72,
+): Camera {
+  const w = Math.max(1, box[2] - box[0]);
+  const h = Math.max(1, box[3] - box[1]);
+  const scale = clampZoom(Math.min((viewWidth - padding * 2) / w, (viewHeight - padding * 2) / h));
+  const cx = (box[0] + box[2]) / 2;
+  const cy = (box[1] + box[3]) / 2;
+  return {
+    scale,
+    x: viewWidth / 2 - cx * scale,
+    y: viewHeight / 2 - cy * scale,
+  };
+}
+
+let cameraAnim: number | null = null;
+
+/** Ease the live camera toward `target` over `ms`. Instant if the user prefers reduced motion. */
+export function easeCameraTo(target: Camera, ms = 280): void {
+  if (cameraAnim !== null) cancelAnimationFrame(cameraAnim);
+  const reduced =
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced || ms <= 0) {
+    scene.camera.x = target.x;
+    scene.camera.y = target.y;
+    scene.camera.scale = clampZoom(target.scale);
+    markCameraChanged();
+    return;
+  }
+  const from = { x: scene.camera.x, y: scene.camera.y, scale: scene.camera.scale };
+  const start = performance.now();
+  const tick = (now: number): void => {
+    const t = Math.min(1, (now - start) / ms);
+    const u = 1 - (1 - t) ** 3;
+    scene.camera.x = from.x + (target.x - from.x) * u;
+    scene.camera.y = from.y + (target.y - from.y) * u;
+    scene.camera.scale = from.scale + (clampZoom(target.scale) - from.scale) * u;
+    markCameraChanged();
+    markPaperDirty();
+    if (t < 1) cameraAnim = requestAnimationFrame(tick);
+    else cameraAnim = null;
+  };
+  cameraAnim = requestAnimationFrame(tick);
 }
 
 /** World AABB currently on screen, padded in CSS pixels. */

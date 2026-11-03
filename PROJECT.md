@@ -157,11 +157,17 @@ Hand (H), Select (V or 1), Pencil (P or 7), Text (8), Eraser (E or 0), Shapes fl
 
 **Shapes flyout:** Rectangle, Circle, Diamond, Triangle, Cylinder, Note (sticky), Frame (titled region — items inside move with it), Stamp.
 
-**Pencil:** widths Thin / Fine / Regular / Medium / Bold / Extra bold (2–18px). Line solid / dotted / dashed / zigzag / wavy. Smoothness Sharp / Smooth / Very smooth. Pressure and pencil tilt. Ink is **not** turned into shapes while drawing.
+**Pencil:** widths Thin / Fine / Regular / Medium / Bold / Extra bold (2–18px). Line solid / dotted / dashed / zigzag / wavy. Smoothness Sharp / Smooth / Very smooth. Pressure and pencil tilt. Optional highlighter (multiply blend). Ink is **not** turned into shapes while drawing.
 
-**Stroke recognition (silent):** after a pen stroke commits, a closed loop may become a circle, rectangle, cylinder, or polygon; a stroke between two shapes may become a connector. Otherwise it stays freehand ink.
+**Stroke recognition (silent, on by default):** after a pen stroke commits, a closed loop may become a circle, rectangle, cylinder, or polygon; a stroke between two shapes may become a connector. Otherwise it stays freehand ink. Toggle in the side panel. ⌘Z keeps the original ink.
 
-**Arrows / connectors:** bind to shape outlines. Routes Straight / Curve / Z. Solid or dashed. Heads End / Both / None. Mid-connector labels.
+**Arrows / connectors:** bind to shape outlines on click. Routes Straight / Curve / Z. Solid or dashed. Heads End / Both / None. Mid-connector labels. Drag endpoints to rebind. Per-connector flow speed / reverse.
+
+**Eraser:** Object (whole marks) or Part (split a stroke).
+
+**Edit:** Group / ungroup (⌘G / ⌘⇧G), align, lock, opacity, solid and hatch fills, right-click context menu, system clipboard.
+
+**Documents:** multiple drawings in IndexedDB, with thumbnails, rename, duplicate, and delete. JSON save/open remains the portability path.
 
 **Images:** file picker, drag-drop, paste.
 
@@ -193,12 +199,13 @@ Red trail, fades in about a second, **nothing is saved**. Copy: “Hold and drag
 
 Dialog title: **Export & print**.
 
-**Page tab** — “Images keep the current canvas theme. Print and PDF use a white page. Footer is always included.”
+**Page tab** — theme, white, or transparent background. Print and PDF use a white page. Footer is always included.
 
 - Source: Entire drawing, Current view, Selection
 - Paper: A4, Letter, Legal, A3, A5
 - Orientation, margins (8 / 12 / 18 / 25 mm + custom), scale (Fit page / Fit width / 100% / Custom), 9-point align, grid on/off
-- Actions: Print, PNG, JPEG, PDF
+- Actions: Print, PNG, JPEG, PDF, SVG
+- Large drawings at 100% tile across PDF pages
 - Footer always: Made with love by Techlapse
 
 **Video tab** — this is the **replay system**. Full spec is in [Core: live animated diagrams + replay](#core-live-animated-diagrams--replay). Do not treat it as a minor export option.
@@ -207,15 +214,20 @@ Dialog title: **Export & print**.
 
 Sign in with Google to open the canvas. Your drawings never leave your device — the account exists only to carry your subscription across devices.
 
-- Autosave to IndexedDB
+- Autosave to IndexedDB, keyed per document, with a thumbnail library
 - Save / Open JSON canvas files (`{name}-{YYYY-MM-DD}.json`)
 - Dirty indicator: “Save •”
+- Storage-full chip when IndexedDB quota is exceeded
 - No cloud sync, no share links, no multiplayer
 - The account stores name, email, and subscription status. Drawings are never uploaded.
 
 ### Camera
 
-Infinite pan and zoom (about 0.05×–24×). Space to pan. Pinch zoom. Grid at 48 world units; hides when zoomed far out.
+Infinite pan and zoom (about 0.05×–24×). Space to pan. Pinch zoom. Zoom chip, zoom to fit, zoom to selection. Grid at 48 world units; hides when zoomed far out. Optional minimap.
+
+### Paper
+
+Night (default), Cream, and Paper. Picker is in the side panel.
 
 ### Not in the product
 
@@ -225,7 +237,6 @@ Do not mention or imply any of these as shipping features:
 - Teams, cloud sync, or share links
 - Template library
 - Comments or version history beyond undo / redo
-- A public paper-theme picker (Night is hardcoded in the UI; Cream and Paper palettes exist only in code)
 
 ### Pricing and Pro (Google account)
 
@@ -354,7 +365,7 @@ Do not pitch “another Excalidraw.” Pitch **living diagrams you can replay.**
 
 ## Constraints Claude must respect
 
-- Do not invent collaboration, teams, cloud sync, share links, or a public theme picker.
+- Do not invent collaboration, teams, cloud sync, or share links.
 - Google sign-in is required to open the canvas. Do not claim “no account”, “no sign-up”, or “works offline”.
 - Do not claim the product is Excalidraw or based on it.
 - Footer / maker credit is **Techlapse**.
@@ -403,7 +414,7 @@ Requirements:
 - Hero: product name, preferred tagline “Sketch freely. Diagram systems. Watch them move. Replay them as video.”, one-sentence pitch from this brief, CTA “Open the canvas” plus secondary “Export a replay”
 - Hero visual: a Night-canvas architecture scene (Client → API Gateway → Server → Postgres, plus Redis and Stripe) with cream strokes and visible live-flow particles on every arrow. Suggest motion (dots mid-path, soft stamp glow). Not a white whiteboard screenshot mock. Optional small “replay” frame or play-loop cue.
 - Feature sections, in this order: Live diagrams (play on canvas), Replay (video export loop), Arch stamps, Sketch, Page export, Local-first
-- Do not invent collaboration, accounts, or a theme picker
+- Do not invent collaboration or extra accounts beyond Google sign-in
 - Footer: Made with love by Techlapse, heart #c0392b
 - Voice: capable, calm, specific. No “trusted by thousands”
 - Deliver: page structure, section copy, layout notes, and a component-level spec I can implement in React. Also give a complete HTML/CSS prompt I could hand to a generator.

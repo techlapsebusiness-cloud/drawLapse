@@ -1,9 +1,20 @@
-import { applyBend, applyRouteStyle, bendHandlePos, connectorBbox, connectorEnds, connectorPath } from "./connectors";
+import {
+  applyBend,
+  applyRouteStyle,
+  bendHandlePos,
+  connectorBbox,
+  connectorEnds,
+  connectorPath,
+  translateConnector,
+} from "./connectors";
 import { boxOverlapsPolygon, pointInPolygon, polylineLength, rotatePoint, rotationOf } from "./geom";
+import { exitGroups, expandToGroups, groupIdMap, remapGroupIds } from "./groups";
 import { internShapeImages } from "./imageIntern";
 import { pruneImageCache } from "./images";
+import { isLocked } from "./element";
 import { pushOp } from "./history";
 import { clearPathFocus } from "./pathFocus";
+import { resolveBindEnd } from "./recognize";
 import { computeBbox, getConnectorById, getShapeById, markPaperDirty, markSelectionChanged, newStrokeId, scene } from "./scene";
 import {
   refreshShapeBbox,
@@ -22,7 +33,23 @@ import { fitTextShape, relayoutTextEditor } from "./text";
 import { useUI } from "../ui/store";
 import type { Connector, SceneItem, Shape, StampKind, Stroke, TextStyle } from "./types";
 
-export type Handle = "nw" | "ne" | "se" | "sw" | "rotate" | "delete" | "edit" | "bend";
+export type Handle =
+  | "nw"
+  | "n"
+  | "ne"
+  | "e"
+  | "se"
+  | "s"
+  | "sw"
+  | "w"
+  | "rotate"
+  | "delete"
+  | "edit"
+  | "bend"
+  | "from"
+  | "to";
+
+export const CLIPBOARD_MIME = "application/x-drawlapse+json";
 
 export type Box = { x: number; y: number; w: number; h: number };
 
@@ -41,6 +68,7 @@ export function isSelected(id: string): boolean {
 
 export function clearSelection(): void {
   clearPathFocus();
+  exitGroups();
   if (scene.selectedIds.length === 0) return;
   scene.selectedIds = [];
   useUI.getState().setSelectionEditOpen(false);
@@ -149,12 +177,13 @@ export function selectInRect(box: Box, additive: boolean): void {
     const [x0, y0, x1, y1] = bbox;
     if (boxesIntersect(box, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })) ids.push(connector.id);
   }
+  const picked = expandToGroups(ids);
   if (!additive) {
-    setSelection(ids);
+    setSelection(picked);
     return;
   }
   const set = new Set(scene.selectedIds);
-  for (const id of ids) set.add(id);
+  for (const id of picked) set.add(id);
   scene.selectedIds = [...set];
   markSelectionChanged();
   markPaperDirty();
@@ -225,35 +254,67 @@ export function selectInLasso(points: readonly { x: number; y: number }[], addit
     const path = connectorPath(connector);
     if (path && samplesHitPoly(path, ring)) ids.push(connector.id);
   }
+  const picked = expandToGroups(ids);
   if (!additive) {
-    setSelection(ids);
+    setSelection(picked);
     return;
   }
   const set = new Set(scene.selectedIds);
-  for (const id of ids) set.add(id);
+  for (const id of picked) set.add(id);
   scene.selectedIds = [...set];
   markSelectionChanged();
   markPaperDirty();
 }
 
+/**
+ * Only connectors with at least one free end can be dragged. A fully bound connector is
+ * positioned by its shapes, so moving it on its own would be undone on the next paint.
+ */
+function movableConnectors(): Connector[] {
+  return selectedConnectors().filter((c) => !c.fromId || !c.toId);
+}
+
+export function selectionIsLocked(): boolean {
+  const items = [...selectedShapes(), ...selectedStrokes(), ...selectedConnectors()];
+  return items.length > 0 && items.every(isLocked);
+}
+
+export function toggleLockSelection(): void {
+  const before = snapshotSelection();
+  if (before.length === 0) return;
+  const next = !selectionIsLocked();
+  for (const shape of selectedShapes()) shape.locked = next || undefined;
+  for (const stroke of selectedStrokes()) stroke.locked = next || undefined;
+  for (const connector of selectedConnectors()) connector.locked = next || undefined;
+  for (const item of [...selectedShapes(), ...selectedStrokes(), ...selectedConnectors()]) {
+    if (!item.locked) delete item.locked;
+  }
+  pushOp({ type: "mutate", before, after: snapshotSelection() });
+  markPaperDirty();
+  markSelectionChanged();
+}
+
 export function translateSelection(dx: number, dy: number): void {
+  if (selectionIsLocked()) return;
   const extra = frameExtras();
-  for (const shape of selectedShapes()) translateShape(shape, dx, dy);
-  for (const shape of extra.shapes) translateShape(shape, dx, dy);
-  for (const stroke of selectedStrokes()) translateStroke(stroke, dx, dy);
-  for (const stroke of extra.strokes) translateStroke(stroke, dx, dy);
+  for (const shape of selectedShapes()) if (!isLocked(shape)) translateShape(shape, dx, dy);
+  for (const shape of extra.shapes) if (!isLocked(shape)) translateShape(shape, dx, dy);
+  for (const stroke of selectedStrokes()) if (!isLocked(stroke)) translateStroke(stroke, dx, dy);
+  for (const stroke of extra.strokes) if (!isLocked(stroke)) translateStroke(stroke, dx, dy);
+  for (const connector of movableConnectors()) if (!isLocked(connector)) translateConnector(connector, dx, dy);
 }
 
 export function selectedMoveParts(
   dx: number,
   dy: number,
-): { id: string; bucket: "shapes" | "strokes"; dx: number; dy: number }[] {
+): { id: string; bucket: "shapes" | "strokes" | "connectors"; dx: number; dy: number }[] {
   const extra = frameExtras();
   return [
     ...selectedShapes().map((s) => ({ id: s.id, bucket: "shapes" as const, dx, dy })),
     ...extra.shapes.map((s) => ({ id: s.id, bucket: "shapes" as const, dx, dy })),
     ...selectedStrokes().map((s) => ({ id: s.id, bucket: "strokes" as const, dx, dy })),
     ...extra.strokes.map((s) => ({ id: s.id, bucket: "strokes" as const, dx, dy })),
+    ...movableConnectors().map((c) => ({ id: c.id, bucket: "connectors" as const, dx, dy })),
   ];
 }
 
@@ -556,9 +617,15 @@ export function applyArrowBend(wx: number, wy: number): void {
   }
 }
 
-export function resizeCursor(handle: Exclude<Handle, "rotate" | "delete" | "edit" | "bend">, angle: number): string {
-  const local = handle === "nw" || handle === "se" ? Math.PI / 4 : (3 * Math.PI) / 4;
-  const dir = ((local + angle) % Math.PI + Math.PI) % Math.PI;
+export function resizeCursor(
+  handle: Exclude<Handle, "rotate" | "delete" | "edit" | "bend" | "from" | "to">,
+  angle: number,
+): string {
+  const edge =
+    handle === "n" || handle === "s" ? 0 : handle === "e" || handle === "w" ? Math.PI / 2 : handle === "nw" || handle === "se" ? Math.PI / 4 : (3 * Math.PI) / 4;
+  const dir = ((edge + angle) % Math.PI + Math.PI) % Math.PI;
+  if (handle === "n" || handle === "s") return Math.abs(dir) < Math.PI / 4 || dir > (3 * Math.PI) / 4 ? "ns-resize" : "ew-resize";
+  if (handle === "e" || handle === "w") return Math.abs(dir - Math.PI / 2) < Math.PI / 4 ? "ew-resize" : "ns-resize";
   const nwse = Math.abs(dir - Math.PI / 4) < Math.abs(dir - (3 * Math.PI) / 4);
   return nwse ? "nwse-resize" : "nesw-resize";
 }
@@ -594,8 +661,27 @@ export function hitsSelection(wx: number, wy: number, cameraScale: number): bool
   );
 }
 
+export function selectedEndpointHandles(): { from: { x: number; y: number }; to: { x: number; y: number } } | null {
+  if (scene.selectedIds.length !== 1) return null;
+  const id = scene.selectedIds[0];
+  const connector = scene.connectors.find((c) => c.id === id);
+  if (connector) {
+    const ends = connectorEnds(connector);
+    if (!ends) return null;
+    return { from: ends.start, to: ends.end };
+  }
+  const shape = scene.shapes.find((s) => s.id === id);
+  if (shape?.kind === "arrow") return { from: { x: shape.x0, y: shape.y0 }, to: { x: shape.x1, y: shape.y1 } };
+  return null;
+}
+
 export function handleAt(wx: number, wy: number, cameraScale: number): Handle | null {
   const s = HANDLE_HIT_PX / cameraScale;
+  const ends = selectedEndpointHandles();
+  if (ends) {
+    if (Math.hypot(wx - ends.from.x, wy - ends.from.y) <= s * 1.8) return "from";
+    if (Math.hypot(wx - ends.to.x, wy - ends.to.y) <= s * 1.8) return "to";
+  }
   const bend = selectedBendHandle();
   if (bend && Math.hypot(wx - bend.x, wy - bend.y) <= s * 1.8) return "bend";
   const frame = selectionFrame(cameraScale);
@@ -609,40 +695,99 @@ export function handleAt(wx: number, wy: number, cameraScale: number): Handle | 
   if (isConnectorSelection()) return null;
   const hx = frame.w / 2;
   const hy = frame.h / 2;
-  const corners: { id: Exclude<Handle, "rotate" | "delete" | "edit" | "bend">; x: number; y: number }[] = [
-    { id: "nw", x: frame.cx - hx, y: frame.cy - hy },
-    { id: "ne", x: frame.cx + hx, y: frame.cy - hy },
-    { id: "se", x: frame.cx + hx, y: frame.cy + hy },
-    { id: "sw", x: frame.cx - hx, y: frame.cy + hy },
-  ];
   const local = frameToLocal(wx, wy, frame);
-  for (const c of corners) {
+  const spots: { id: Exclude<Handle, "rotate" | "delete" | "edit" | "bend" | "from" | "to">; x: number; y: number }[] = [
+    { id: "nw", x: frame.cx - hx, y: frame.cy - hy },
+    { id: "n", x: frame.cx, y: frame.cy - hy },
+    { id: "ne", x: frame.cx + hx, y: frame.cy - hy },
+    { id: "e", x: frame.cx + hx, y: frame.cy },
+    { id: "se", x: frame.cx + hx, y: frame.cy + hy },
+    { id: "s", x: frame.cx, y: frame.cy + hy },
+    { id: "sw", x: frame.cx - hx, y: frame.cy + hy },
+    { id: "w", x: frame.cx - hx, y: frame.cy },
+  ];
+  for (const c of spots) {
     if (Math.abs(local.x - c.x) <= s && Math.abs(local.y - c.y) <= s) return c.id;
   }
   return null;
 }
 
-export function boxFromHandle(start: Box, handle: Handle, wx: number, wy: number, equal: boolean): Box {
-  const oppX = handle.includes("w") ? start.x + start.w : start.x;
-  const oppY = handle.includes("n") ? start.y + start.h : start.y;
-  let dw = wx - oppX;
-  let dh = wy - oppY;
-  if (equal && start.w > 1e-6 && start.h > 1e-6) {
-    const aspect = start.w / start.h;
-    if (Math.abs(dh) < 1e-6 || Math.abs(dw) / Math.abs(dh) > aspect) {
-      dh = (Math.sign(dh) || 1) * (Math.abs(dw) / aspect);
-    } else {
-      dw = (Math.sign(dw) || 1) * (Math.abs(dh) * aspect);
-    }
-  }
-  const w = Math.max(8, Math.abs(dw));
-  const h = Math.max(8, Math.abs(dh));
+export function handleAnchor(start: Box, handle: Handle): { x: number; y: number } {
+  const mx = start.x + start.w / 2;
+  const my = start.y + start.h / 2;
+  if (handle === "n") return { x: mx, y: start.y };
+  if (handle === "s") return { x: mx, y: start.y + start.h };
+  if (handle === "e") return { x: start.x + start.w, y: my };
+  if (handle === "w") return { x: start.x, y: my };
   return {
-    x: dw >= 0 ? oppX : oppX - w,
-    y: dh >= 0 ? oppY : oppY - h,
-    w,
-    h,
+    x: handle.includes("w") ? start.x : start.x + start.w,
+    y: handle.includes("n") ? start.y : start.y + start.h,
   };
+}
+
+export function boxFromHandle(start: Box, handle: Handle, wx: number, wy: number, equal: boolean): Box {
+  let x0 = start.x;
+  let y0 = start.y;
+  let x1 = start.x + start.w;
+  let y1 = start.y + start.h;
+  const midX = handle === "n" || handle === "s";
+  const midY = handle === "e" || handle === "w";
+  if (handle === "w" || handle === "nw" || handle === "sw") x0 = wx;
+  if (handle === "e" || handle === "ne" || handle === "se") x1 = wx;
+  if (handle === "n" || handle === "nw" || handle === "ne") y0 = wy;
+  if (handle === "s" || handle === "sw" || handle === "se") y1 = wy;
+  let w = Math.max(8, Math.abs(x1 - x0));
+  let h = Math.max(8, Math.abs(y1 - y0));
+  let x = Math.min(x0, x1);
+  let y = Math.min(y0, y1);
+  if (equal && start.w > 1e-6 && start.h > 1e-6 && !midX && !midY) {
+    const aspect = start.w / start.h;
+    if (w / h > aspect) h = w / aspect;
+    else w = h * aspect;
+    if (handle.includes("w")) x = (x0 < x1 ? x1 : x0) - w;
+    if (handle.includes("n")) y = (y0 < y1 ? y1 : y0) - h;
+  }
+  return { x, y, w, h };
+}
+
+export function applyEndpoint(which: "from" | "to", wx: number, wy: number): void {
+  if (scene.selectedIds.length !== 1) return;
+  const id = scene.selectedIds[0];
+  const hit = resolveBindEnd(scene.shapes, wx, wy);
+  const connector = scene.connectors.find((c) => c.id === id);
+  if (connector) {
+    if (which === "from") {
+      if (hit && hit.id !== connector.toId) {
+        connector.fromId = hit.id;
+        connector.fromFocus = hit.focus;
+        delete connector.start;
+      } else {
+        delete connector.fromId;
+        delete connector.fromFocus;
+        connector.start = { x: wx, y: wy };
+      }
+    } else if (hit && hit.id !== connector.fromId) {
+      connector.toId = hit.id;
+      connector.toFocus = hit.focus;
+      delete connector.end;
+    } else {
+      delete connector.toId;
+      delete connector.toFocus;
+      connector.end = { x: wx, y: wy };
+    }
+    return;
+  }
+  const shape = scene.shapes.find((s) => s.id === id);
+  if (shape?.kind === "arrow") {
+    if (which === "from") {
+      shape.x0 = wx;
+      shape.y0 = wy;
+    } else {
+      shape.x1 = wx;
+      shape.y1 = wy;
+    }
+    refreshShapeBbox(shape);
+  }
 }
 
 function cloneShape(shape: Shape, dx: number, dy: number): Shape {
@@ -701,10 +846,12 @@ export function duplicateSelection(dx = 24, dy = 24, record = true): SceneItem[]
   if (ids.size === 0) return [];
   const added: SceneItem[] = [];
   const idMap = new Map<string, string>();
+  const groupMap = groupIdMap(ids);
 
   for (const shape of scene.shapes) {
     if (!ids.has(shape.id)) continue;
     const copy = cloneShape(shape, dx, dy);
+    remapGroupIds(copy, groupMap);
     idMap.set(shape.id, copy.id);
     scene.shapes.push(copy);
     added.push({ bucket: "shapes", value: copy });
@@ -712,6 +859,7 @@ export function duplicateSelection(dx = 24, dy = 24, record = true): SceneItem[]
   for (const stroke of scene.strokes) {
     if (!ids.has(stroke.id)) continue;
     const copy = cloneStroke(stroke, dx, dy);
+    remapGroupIds(copy, groupMap);
     idMap.set(stroke.id, copy.id);
     scene.strokes.push(copy);
     added.push({ bucket: "strokes", value: copy });
@@ -737,14 +885,133 @@ export function duplicateSelection(dx = 24, dy = 24, record = true): SceneItem[]
 
 let clipboard: SceneItem[] = [];
 
+function payloadFromClipboard(): string {
+  return JSON.stringify({ v: 1, items: clipboard });
+}
+
+function writeSystemClipboard(): void {
+  if (typeof navigator === "undefined" || !navigator.clipboard?.write) return;
+  const json = payloadFromClipboard();
+  const parts: Record<string, Blob> = {
+    "text/plain": new Blob([json], { type: "text/plain" }),
+  };
+  try {
+    parts[CLIPBOARD_MIME] = new Blob([json], { type: CLIPBOARD_MIME });
+  } catch {
+    /* some browsers reject custom MIME on ClipboardItem */
+  }
+  const bounds = selectionBounds();
+  const run = async (): Promise<void> => {
+    if (bounds && bounds.w > 2 && bounds.h > 2) {
+      try {
+        const { rasterizeScene } = await import("./export");
+        const canvas = rasterizeScene(bounds, 2, "theme", false);
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (blob) parts["image/png"] = blob;
+      } catch {
+        /* image flavour is best-effort */
+      }
+    }
+    try {
+      await navigator.clipboard.write([new ClipboardItem(parts)]);
+    } catch {
+      try {
+        await navigator.clipboard.writeText(json);
+      } catch {
+        /* keep the in-memory clipboard */
+      }
+    }
+  };
+  void run();
+}
+
 export function copySelection(): void {
   clipboard = snapshotSelection();
   const ids = new Set(scene.selectedIds);
+  const seen = new Set(clipboard.map((item) => item.value.id));
   for (const connector of scene.connectors) {
-    if (connectorBelongsTo(connector, ids)) {
+    if (connectorBelongsTo(connector, ids) && !seen.has(connector.id)) {
       clipboard.push({ bucket: "connectors", value: clone(connector) });
     }
   }
+  writeSystemClipboard();
+}
+
+export function pasteItems(items: SceneItem[], dx = 28, dy = 28): boolean {
+  if (items.length === 0) return false;
+  const added: SceneItem[] = [];
+  const idMap = new Map<string, string>();
+  const ids = new Set(items.map((item) => item.value.id));
+  const groupMap = groupIdMap(ids);
+  for (const item of items) {
+    if (item.bucket === "shapes") {
+      const copy = cloneShape(item.value, dx, dy);
+      remapGroupIds(copy, groupMap);
+      idMap.set(item.value.id, copy.id);
+      scene.shapes.push(copy);
+      added.push({ bucket: "shapes", value: copy });
+    } else if (item.bucket === "strokes") {
+      const copy = cloneStroke(item.value, dx, dy);
+      remapGroupIds(copy, groupMap);
+      idMap.set(item.value.id, copy.id);
+      scene.strokes.push(copy);
+      added.push({ bucket: "strokes", value: copy });
+    }
+  }
+  for (const item of items) {
+    if (item.bucket !== "connectors") continue;
+    const copy = remapConnector(item.value, idMap, dx, dy);
+    if (!copy) continue;
+    scene.connectors.push(copy);
+    added.push({ bucket: "connectors", value: copy });
+  }
+  if (added.length === 0) return false;
+  pushOp({ type: "addMany", items: added });
+  scene.selectedIds = added.filter((item) => item.bucket !== "connectors").map((item) => item.value.id);
+  if (scene.selectedIds.length === 0) scene.selectedIds = added.map((item) => item.value.id);
+  clipboard = added.map((item) => clone(item));
+  markSelectionChanged();
+  markPaperDirty();
+  return true;
+}
+
+export function pasteFromPayload(raw: string): boolean {
+  try {
+    const parsed = JSON.parse(raw) as { v?: number; items?: SceneItem[] };
+    if (!Array.isArray(parsed.items) || parsed.items.length === 0) return false;
+    return pasteItems(parsed.items);
+  } catch {
+    return false;
+  }
+}
+
+export function pasteTextAsShape(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  const { width, height } = { width: 800, height: 600 };
+  const viewW = typeof window !== "undefined" ? window.innerWidth : width;
+  const viewH = typeof window !== "undefined" ? window.innerHeight : height;
+  const wx = (viewW / 2 - scene.camera.x) / scene.camera.scale;
+  const wy = (viewH / 2 - scene.camera.y) / scene.camera.scale;
+  const shape: Shape = {
+    id: newStrokeId(),
+    kind: "text",
+    x: wx - 80,
+    y: wy - 20,
+    w: 240,
+    h: 48,
+    color: "#f0ece4",
+    size: 5,
+    text: trimmed,
+    bbox: [wx - 80, wy - 20, wx + 160, wy + 28],
+  };
+  scene.shapes.push(shape);
+  const item: SceneItem = { bucket: "shapes", value: shape };
+  pushOp({ type: "add", item });
+  scene.selectedIds = [shape.id];
+  markSelectionChanged();
+  markPaperDirty();
+  return true;
 }
 
 export function cutSelection(): void {
@@ -753,37 +1020,7 @@ export function cutSelection(): void {
 }
 
 export function pasteClipboard(): void {
-  if (clipboard.length === 0) return;
-  const added: SceneItem[] = [];
-  const idMap = new Map<string, string>();
-  for (const item of clipboard) {
-    if (item.bucket === "shapes") {
-      const copy = cloneShape(item.value, 28, 28);
-      idMap.set(item.value.id, copy.id);
-      scene.shapes.push(copy);
-      added.push({ bucket: "shapes", value: copy });
-    } else if (item.bucket === "strokes") {
-      const copy = cloneStroke(item.value, 28, 28);
-      idMap.set(item.value.id, copy.id);
-      scene.strokes.push(copy);
-      added.push({ bucket: "strokes", value: copy });
-    }
-  }
-  for (const item of clipboard) {
-    if (item.bucket !== "connectors") continue;
-    const copy = remapConnector(item.value, idMap, 28, 28);
-    if (!copy) continue;
-    scene.connectors.push(copy);
-    added.push({ bucket: "connectors", value: copy });
-  }
-  if (added.length === 0) return;
-  pushOp({ type: "addMany", items: added });
-  scene.selectedIds = added
-    .filter((item) => item.bucket !== "connectors")
-    .map((item) => item.value.id);
-  clipboard = added.map((item) => clone(item));
-  markSelectionChanged();
-  markPaperDirty();
+  pasteItems(clipboard);
 }
 
 export function selectAll(): void {
@@ -838,6 +1075,8 @@ export function applyStyleToSelection(style: {
   color?: string;
   size?: number;
   fill?: Shape["fill"];
+  fillColor?: string;
+  fillHatch?: Shape["fillHatch"];
   stamp?: StampKind;
   dashed?: boolean;
   lineStyle?: Stroke["lineStyle"];
@@ -845,6 +1084,12 @@ export function applyStyleToSelection(style: {
   startArrow?: Connector["startArrow"];
   endArrow?: Connector["endArrow"];
   textStyle?: TextStyle;
+  opacity?: number;
+  locked?: boolean;
+  step?: number;
+  highlighter?: boolean;
+  flow?: Connector["flow"];
+  pulse?: Shape["pulse"];
 }): void {
   const before = snapshotSelection();
   if (before.length === 0 && !scene.editingId) return;
@@ -855,6 +1100,15 @@ export function applyStyleToSelection(style: {
       refreshShapeBbox(shape);
     }
     if (style.fill !== undefined) shape.fill = style.fill;
+    if (style.fillColor !== undefined) shape.fillColor = style.fillColor;
+    if (style.fillHatch !== undefined) shape.fillHatch = style.fillHatch;
+    if (style.opacity !== undefined) shape.opacity = style.opacity;
+    if (style.locked !== undefined) {
+      if (style.locked) shape.locked = true;
+      else delete shape.locked;
+    }
+    if (style.step !== undefined) shape.step = style.step;
+    if (style.pulse !== undefined) shape.pulse = { ...shape.pulse, ...style.pulse };
     if (style.stamp !== undefined && shape.kind === "stamp") {
       const prev = stampLabel(shape.stamp);
       shape.stamp = style.stamp;
@@ -884,11 +1138,25 @@ export function applyStyleToSelection(style: {
     if (style.color) stroke.color = style.color;
     if (style.size) stroke.size = style.size;
     if (style.lineStyle !== undefined) stroke.lineStyle = style.lineStyle;
+    if (style.opacity !== undefined) stroke.opacity = style.opacity;
+    if (style.highlighter !== undefined) stroke.highlighter = style.highlighter;
+    if (style.locked !== undefined) {
+      if (style.locked) stroke.locked = true;
+      else delete stroke.locked;
+    }
+    if (style.step !== undefined) stroke.step = style.step;
     if (style.size || style.lineStyle !== undefined) refreshStrokeBbox(stroke);
   }
   for (const connector of selectedConnectors()) {
     if (style.color) connector.color = style.color;
     if (style.size) connector.size = style.size;
+    if (style.opacity !== undefined) connector.opacity = style.opacity;
+    if (style.locked !== undefined) {
+      if (style.locked) connector.locked = true;
+      else delete connector.locked;
+    }
+    if (style.step !== undefined) connector.step = style.step;
+    if (style.flow !== undefined) connector.flow = { ...connector.flow, ...style.flow };
     if (style.dashed !== undefined) connector.dashed = style.dashed;
     if (style.route !== undefined) {
       const ends = connectorEnds(connector);

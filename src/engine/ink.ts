@@ -1,6 +1,23 @@
 import { toWorld } from "./camera";
+import { readStylusForce, type StylusTouchLike } from "./inkCapture";
 import { readTilt } from "./tilt";
-import type { Point } from "./types";
+import { distPointToSegment } from "./geom";
+import { computeBbox, newStrokeId } from "./scene";
+import type { Point, Stroke } from "./types";
+
+export {
+  GAP_INTERPOLATE_PX,
+  SAMPLE_DEDUP_PX,
+  catmullRom,
+  interpolateScreenGaps,
+  isAppleTouchDevice,
+  isStylusTouch,
+  readStylusForce,
+  shouldFeedTouchSample,
+  shouldSkipDuplicateSample,
+  stabilizerConfig,
+} from "./inkCapture";
+export type { NavigatorLike, SampleSource, ScreenInk, StylusTouchLike } from "./inkCapture";
 
 export function readInkPressure(event: PointerEvent): number {
   if (event.pointerType !== "pen") return 0.5;
@@ -19,6 +36,24 @@ export function sampleFromPointer(event: PointerEvent, sx: number, sy: number): 
     t: event.timeStamp,
     alt: tilt.altitude,
     az: tilt.azimuth,
+  };
+}
+
+export function sampleFromTouch(touch: StylusTouchLike, sx: number, sy: number, timeStamp: number): Point {
+  const world = toWorld(sx, sy);
+  return {
+    x: world.x,
+    y: world.y,
+    p: readStylusForce(touch.force),
+    t: timeStamp,
+    alt:
+      typeof touch.altitudeAngle === "number" && Number.isFinite(touch.altitudeAngle)
+        ? touch.altitudeAngle
+        : Math.PI / 2,
+    az:
+      typeof touch.azimuthAngle === "number" && Number.isFinite(touch.azimuthAngle)
+        ? touch.azimuthAngle
+        : 0,
   };
 }
 
@@ -193,4 +228,34 @@ export function simplifyStrokePoints(points: readonly Point[], minDist = 1.0, ep
   const end = points[points.length - 1];
   if (end && spaced[spaced.length - 1] !== end) spaced.push(end);
   return rdp(spaced, epsilon);
+}
+
+/** Split a stroke at the closest point to (x, y). Returns 1 or 2 remainder strokes, or null. */
+export function splitStrokeAt(stroke: Stroke, x: number, y: number, extra = 0): Stroke[] | null {
+  const pad = stroke.size / 2 + extra;
+  let best = Infinity;
+  let at = -1;
+  for (let i = 1; i < stroke.points.length; i++) {
+    const a = stroke.points[i - 1];
+    const b = stroke.points[i];
+    if (!a || !b) continue;
+    const d = distPointToSegment(x, y, a.x, a.y, b.x, b.y);
+    if (d < best) {
+      best = d;
+      at = i;
+    }
+  }
+  if (at < 1 || best > pad) return null;
+  const left = stroke.points.slice(0, at + 1);
+  const right = stroke.points.slice(at);
+  const parts: Point[][] = [];
+  if (left.length >= 2) parts.push(left);
+  if (right.length >= 2) parts.push(right);
+  if (parts.length === 0) return [];
+  return parts.map((points) => ({
+    ...stroke,
+    id: newStrokeId(),
+    points,
+    bbox: computeBbox(points, stroke.size),
+  }));
 }

@@ -1,14 +1,17 @@
 import { clampZoom, panBy, toWorld, zoomAt } from "./camera";
 import { noteInteraction } from "./frame";
 import { arrowMinWorld, placeBoxFor } from "./placeSize";
-import { applyRedo, applyUndo } from "./commands";
+import { applyRedo, applyUndo, noteRecognition } from "./commands";
 import { pushOp } from "./history";
 import { hitTestConnectors, hitTestShapes, hitTestStrokes } from "./hit";
-import { classifyStroke, pointHitsShape } from "./recognize";
+import { attachPoint, classifyStroke, pointHitsShape, resolveBindEnd } from "./recognize";
 import { normalizeAngle, polylineLength, snapAngle, unwrapAngle } from "./geom";
 import { strokeBboxPad } from "./inkStyle";
 import { getViewportSize } from "./render";
-import { adoptIntoFrames, bringForward, sendBack } from "./layout";
+import { isLocked } from "./element";
+import { splitStrokeAt } from "./ink";
+import { adoptIntoFrames, bringForward, sendBack, zoomToSelection } from "./layout";
+import { fitToContent } from "./camera";
 import { openDocumentFile, saveDocumentFile } from "./persist";
 import {
   beginTextEditAt,
@@ -29,21 +32,26 @@ import {
 } from "./scene";
 import {
   applyArrowBend,
+  applyEndpoint,
   boxFromHandle,
   clearSelection,
   copySelection,
   cutSelection,
   deleteSelection,
   duplicateSelection,
+  handleAnchor,
   handleAt,
   hitsSelection,
   isSelected,
   pasteClipboard,
+  pasteFromPayload,
+  pasteTextAsShape,
   resizeCursor,
   rotateSelection,
   restoreSnapshot,
   selectionFrame,
   selectionScaleBox,
+  selectionIsLocked,
   frameToLocal,
   rotateHandlePos,
   scaleSelection,
@@ -58,6 +66,7 @@ import {
   translateSelection,
   type Handle,
 } from "./selection";
+import { enterGroupAt, expandToGroups, groupSelection, ungroupSelection } from "./groups";
 import { defaultCurveBend } from "./connectors";
 import { archStampOrigin, snapMoveFromOrigin } from "./snap";
 import { internShapeImages } from "./imageIntern";
@@ -71,14 +80,27 @@ import {
 } from "./images";
 import { createShapeFromBox, isShapeTool } from "./shapes";
 import { ARCH_STAMP_MIME, isStampKind } from "./stamps";
-import { OneEuro2D, predictedEvents, sampleFromPointer, simplifyStrokePoints } from "./ink";
+import {
+  OneEuro2D,
+  interpolateScreenGaps,
+  isAppleTouchDevice,
+  predictedEvents,
+  sampleFromPointer,
+  sampleFromTouch,
+  shouldFeedTouchSample,
+  shouldSkipDuplicateSample,
+  simplifyStrokePoints,
+  stabilizerConfig,
+  type SampleSource,
+  type StylusTouchLike,
+} from "./ink";
 import {
   appendLaserTrail,
   beginLaserTrail,
   clearLaserTrails,
   endLaserTrail,
 } from "./laser";
-import type { Point, SceneItem, ShapeKind, StampKind } from "./types";
+import type { Point, SceneItem, ShapeKind, StampKind, Vec2 } from "./types";
 import { flyoutDigitIndex, toolFromCode } from "../shortcuts";
 import { isShapeGroupTool, SELECT_MODES, SHAPE_GROUP, useUI } from "../ui/store";
 
@@ -106,7 +128,7 @@ type Pinch = {
   startWorldY: number;
 };
 
-type MovePart = { id: string; bucket: "shapes" | "strokes" };
+type MovePart = { id: string; bucket: "shapes" | "strokes" | "connectors" };
 
 type TouchChord = {
   startedAt: number;
@@ -118,7 +140,19 @@ type TouchChord = {
 
 type Gesture =
   | { kind: "idle" }
-  | { kind: "draw"; pointerId: number; lastSx: number; lastSy: number }
+  | {
+      kind: "draw";
+      pointerId: number;
+      lastSx: number;
+      lastSy: number;
+      prevSx?: number;
+      prevSy?: number;
+      lastFrom?: SampleSource;
+      lastP: number;
+      lastT: number;
+      lastAlt?: number;
+      lastAz?: number;
+    }
   | { kind: "laser"; pointerId: number; lastSx: number; lastSy: number }
   | {
       kind: "erase";
@@ -126,6 +160,7 @@ type Gesture =
       lastSx: number;
       lastSy: number;
       removed: { index: number; item: SceneItem }[];
+      splitIds: Set<string>;
     }
   | { kind: "pan"; pointerId: number; lastX: number; lastY: number }
   | { kind: "pinch"; pinch: Pinch }
@@ -155,9 +190,15 @@ type Gesture =
       before: SceneItem[];
     }
   | {
+      kind: "endpoint";
+      pointerId: number;
+      which: "from" | "to";
+      before: SceneItem[];
+    }
+  | {
       kind: "resize";
       pointerId: number;
-      handle: Exclude<Handle, "rotate" | "delete" | "edit" | "bend">;
+      handle: Exclude<Handle, "rotate" | "delete" | "edit" | "bend" | "from" | "to">;
       startBox: { x: number; y: number; w: number; h: number };
       cx: number;
       cy: number;
@@ -280,11 +321,41 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   let shiftHeld = false;
   let altHeld = false;
   let chord: TouchChord | null = null;
+  const stylusTouchIds = new Set<number>();
   let lastTap = { t: 0, x: 0, y: 0 };
   let suppressTap = false;
   let ignoreTextUntil = 0;
-  let arrowStart: { x: number; y: number } | null = null;
+  /** First click of the two-click arrow. `bind` is set when it landed on a shape. */
+  let arrowStart: { x: number; y: number; bind: { id: string; point: Vec2 } | null } | null = null;
   const stabilizer = new OneEuro2D();
+  let longPressTimer = 0;
+  let longPressOrigin: { x: number; y: number } | null = null;
+
+  const cancelLongPress = (): void => {
+    if (longPressTimer) window.clearTimeout(longPressTimer);
+    longPressTimer = 0;
+    longPressOrigin = null;
+  };
+
+  const scheduleLongPress = (sx: number, sy: number): void => {
+    cancelLongPress();
+    const coarse =
+      typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+    if (!coarse) return;
+    longPressOrigin = { x: sx, y: sy };
+    longPressTimer = window.setTimeout(() => {
+      longPressTimer = 0;
+      abortOneFinger();
+      gesture = { kind: "idle" };
+      openContext(sx, sy);
+    }, 520);
+  };
+
+  /** Live line-of-sight anchor on a bound shape, matching what connectorEnds will resolve. */
+  const anchorToward = (id: string, toward: Vec2): Vec2 | null => {
+    const shape = scene.shapes.find((s) => s.id === id);
+    return shape ? attachPoint(shape, toward.x, toward.y) : null;
+  };
 
   const clearArrowBind = (): void => {
     scene.draftBind = null;
@@ -376,28 +447,103 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     el.style.cursor = "grabbing";
   };
 
-  const appendDrawSample = (event: PointerEvent, sx: number, sy: number): void => {
+  const appendDrawSample = (
+    point: Point,
+    sx: number,
+    sy: number,
+    source: SampleSource,
+    isPen: boolean,
+  ): void => {
     if (gesture.kind !== "draw") return;
+    if (!scene.wetStroke) return;
     if (
-      Math.hypot(sx - gesture.lastSx, sy - gesture.lastSy) < minSamplePx() &&
-      scene.wetStroke &&
-      scene.wetStroke.points.length > 0
+      source !== "touch" &&
+      gesture.lastFrom === "touch" &&
+      shouldSkipDuplicateSample(gesture.lastSx, gesture.lastSy, sx, sy)
     ) {
       return;
     }
-    const raw = sampleFromPointer(event, sx, sy);
+    const hasPoints = scene.wetStroke.points.length > 0;
+    if (hasPoints && Math.hypot(sx - gesture.lastSx, sy - gesture.lastSy) < minSamplePx()) {
+      return;
+    }
+
+    const t = point.t ?? performance.now();
+    const extras = hasPoints
+      ? interpolateScreenGaps(
+          gesture.prevSx !== undefined && gesture.prevSy !== undefined
+            ? {
+                sx: gesture.prevSx,
+                sy: gesture.prevSy,
+                p: gesture.lastP,
+                t: gesture.lastT,
+                alt: gesture.lastAlt,
+                az: gesture.lastAz,
+              }
+            : null,
+          {
+            sx: gesture.lastSx,
+            sy: gesture.lastSy,
+            p: gesture.lastP,
+            t: gesture.lastT,
+            alt: gesture.lastAlt,
+            az: gesture.lastAz,
+          },
+          { sx, sy, p: point.p, t, alt: point.alt, az: point.az },
+        )
+      : [];
+
     const level = useUI.getState().smoothness;
-    if (!scene.wetStroke) return;
-    if (level === 2) {
-      stabilizer.configure(1.2, 0.016);
-      const filtered = stabilizer.filter(raw.x, raw.y, raw.t ?? performance.now());
-      scene.wetStroke.points.push({ ...raw, x: filtered.x, y: filtered.y });
-    } else {
-      scene.wetStroke.points.push(raw);
+    const useEuro = isPen || level === 2;
+    if (useEuro) {
+      const cfg = stabilizerConfig(level);
+      stabilizer.configure(cfg.minCutoff, cfg.beta);
+    }
+
+    const pushWorld = (wx: number, wy: number, sample: Point): void => {
+      let x = wx;
+      let y = wy;
+      if (useEuro) {
+        const filtered = stabilizer.filter(x, y, sample.t ?? performance.now());
+        x = filtered.x;
+        y = filtered.y;
+      }
+      scene.wetStroke?.points.push({ ...sample, x, y });
+    };
+
+    for (const extra of extras) {
+      const world = toWorld(extra.sx, extra.sy);
+      pushWorld(world.x, world.y, {
+        x: world.x,
+        y: world.y,
+        p: extra.p,
+        t: extra.t,
+        alt: extra.alt,
+        az: extra.az,
+      });
+    }
+    pushWorld(point.x, point.y, point);
+
+    if (hasPoints) {
+      gesture.prevSx = gesture.lastSx;
+      gesture.prevSy = gesture.lastSy;
     }
     gesture.lastSx = sx;
     gesture.lastSy = sy;
+    gesture.lastFrom = source;
+    gesture.lastP = point.p;
+    gesture.lastT = t;
+    gesture.lastAlt = point.alt;
+    gesture.lastAz = point.az;
     markWetDirty();
+  };
+
+  const appendPointerSamples = (event: PointerEvent, source: SampleSource): void => {
+    const isPen = event.pointerType === "pen";
+    for (const sample of coalescedSamples(event)) {
+      const p = localPoint(el, sample);
+      appendDrawSample(sampleFromPointer(sample, p.x, p.y), p.x, p.y, source, isPen);
+    }
   };
 
   const setPredictedTip = (event: PointerEvent): void => {
@@ -411,20 +557,37 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     markWetDirty();
   };
 
-  const startDraw = (event: PointerEvent, screen: { x: number; y: number }): void => {
+  const startDraw = (
+    point: Point,
+    screen: { x: number; y: number },
+    pointerId: number,
+    source: SampleSource,
+    isPen: boolean,
+  ): void => {
     const ui = useUI.getState();
     stabilizer.reset();
     scene.wetPredicted = [];
     scene.wetStroke = {
       id: newStrokeId(),
       color: ui.color,
-      size: ui.nibSize,
+      size: ui.highlighter ? Math.max(ui.nibSize, 12) : ui.nibSize,
       lineStyle: ui.lineStyle,
+      highlighter: ui.highlighter || undefined,
+      opacity: ui.highlighter ? 0.35 : undefined,
       points: [],
       bbox: [0, 0, 0, 0],
     };
-    gesture = { kind: "draw", pointerId: event.pointerId, lastSx: screen.x, lastSy: screen.y };
-    appendDrawSample(event, screen.x, screen.y);
+    gesture = {
+      kind: "draw",
+      pointerId,
+      lastSx: screen.x,
+      lastSy: screen.y,
+      lastP: point.p,
+      lastT: point.t ?? performance.now(),
+      lastAlt: point.alt,
+      lastAz: point.az,
+    };
+    appendDrawSample(point, screen.x, screen.y, source, isPen);
   };
 
   const commitDraw = (): void => {
@@ -437,21 +600,27 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       return;
     }
     wet.bbox = computeBbox(wet.points, strokeBboxPad(wet));
-    const isPen = useUI.getState().tool === "pen";
-    const item = isPen
-      ? ({ bucket: "strokes", value: wet } as const)
-      : classifyStroke(wet, scene.shapes);
+    const ui = useUI.getState();
+    if (ui.highlighter) {
+      wet.highlighter = true;
+      wet.opacity = wet.opacity ?? 0.35;
+    }
+    const item = ui.recognizeStrokes && !wet.highlighter
+      ? classifyStroke(wet, scene.shapes)
+      : ({ bucket: "strokes", value: wet } as const);
     if (item.bucket === "strokes") {
-      if (!isPen) {
-        item.value.points = simplifyStrokePoints(item.value.points);
-        item.value.bbox = computeBbox(item.value.points, strokeBboxPad(item.value));
-      }
+      item.value.points = simplifyStrokePoints(item.value.points);
+      item.value.bbox = computeBbox(item.value.points, strokeBboxPad(item.value));
       scene.strokes.push(item.value);
     } else if (item.bucket === "shapes") scene.shapes.push(item.value);
     else scene.connectors.push(item.value);
     pushOp({ type: "add", item });
+    if (item.bucket !== "strokes") {
+      noteRecognition(wet, item);
+      ui.noteShaped(item.bucket === "connectors" ? "connector" : item.value.kind);
+    }
     markPaperDirty();
-    if (isPen) useUI.getState().noteSessionStroke();
+    ui.noteSessionStroke();
     gesture = { kind: "idle" };
   };
 
@@ -507,6 +676,21 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     if (index < 0) return;
     const stroke = scene.strokes[index];
     if (!stroke) return;
+    if (useUI.getState().eraserMode === "part") {
+      if (gesture.kind === "erase" && gesture.splitIds.has(stroke.id)) return;
+      const parts = splitStrokeAt(stroke, world.x, world.y, extra);
+      if (!parts) return;
+      if (gesture.kind === "erase") gesture.splitIds.add(stroke.id);
+      const before = [{ bucket: "strokes" as const, value: structuredClone(stroke) }];
+      scene.strokes.splice(index, 1, ...parts);
+      pushOp({
+        type: "mutate",
+        before,
+        after: parts.map((value) => ({ bucket: "strokes" as const, value })),
+      });
+      markPaperDirty();
+      return;
+    }
     scene.strokes.splice(index, 1);
     dropFromSelection(stroke.id);
     removed.push({ index, item: { bucket: "strokes", value: stroke } });
@@ -528,7 +712,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     const extra = Math.max(14, 18 / scene.camera.scale);
     for (let i = scene.shapes.length - 1; i >= 0; i--) {
       const shape = scene.shapes[i];
-      if (!shape || shape.kind === "frame") continue;
+      if (!shape || shape.kind === "frame" || isLocked(shape)) continue;
       const [x0, y0, x1, y1] = shape.bbox;
       const inBbox = wx >= x0 && wy >= y0 && wx <= x1 && wy <= y1;
       if (inBbox || pointHitsShape(shape, wx, wy, extra)) {
@@ -537,10 +721,10 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     }
     const strokeIndex = hitTestStrokes(scene.strokes, wx, wy, extra);
     const stroke = strokeIndex >= 0 ? scene.strokes[strokeIndex] : undefined;
-    if (stroke) return { bucket: "strokes", id: stroke.id };
+    if (stroke && !isLocked(stroke)) return { bucket: "strokes", id: stroke.id };
     const connIndex = hitTestConnectors(scene.connectors, wx, wy, extra);
     const connector = connIndex >= 0 ? scene.connectors[connIndex] : undefined;
-    if (connector) return { bucket: "connectors", id: connector.id };
+    if (connector && !isLocked(connector)) return { bucket: "connectors", id: connector.id };
     for (let i = scene.shapes.length - 1; i >= 0; i--) {
       const shape = scene.shapes[i];
       if (!shape || shape.kind !== "frame") continue;
@@ -609,18 +793,24 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       startBend(wx, wy, pointerId);
       return true;
     }
-    if (handle && handle !== "rotate" && handle !== "delete" && handle !== "edit" && handle !== "bend" && scene.selectedIds.length > 0) {
+    if ((handle === "from" || handle === "to") && scene.selectedIds.length > 0) {
+      startEndpoint(handle, wx, wy, pointerId);
+      return true;
+    }
+    if (handle && handle !== "rotate" && handle !== "delete" && handle !== "edit" && handle !== "bend" && handle !== "from" && handle !== "to" && scene.selectedIds.length > 0) {
+      if (selectionIsLocked()) return true;
       startResize(handle, wx, wy, pointerId);
       return true;
     }
 
     const hit = hitSelectable(wx, wy);
     if (hit) {
+      const picked = expandToGroups([hit.id]);
       if (additive) {
-        setSelection([hit.id], true);
+        setSelection(picked, true);
         if (!isSelected(hit.id)) return true;
       } else if (!isSelected(hit.id)) {
-        setSelection([hit.id]);
+        setSelection(picked);
       }
       beginDragSelection(wx, wy, pointerId, duplicate);
       return true;
@@ -651,11 +841,22 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   const previewArrowEnd = (wx: number, wy: number): void => {
     if (!arrowStart) return;
     const ui = useUI.getState();
-    scene.draftBind = null;
+    const aim = arrowStart;
+    const hit = resolveBindEnd(scene.shapes, wx, wy, aim.bind?.id);
+    const start = aim.bind ? (anchorToward(aim.bind.id, hit?.point ?? { x: wx, y: wy }) ?? aim) : aim;
+    const prev = scene.draftBind;
+    // Hold the entry timestamp while the target is unchanged so the snap eases once.
+    const held = hit && prev?.to?.id === hit.id ? prev.toEnteredAt : undefined;
+    scene.draftBind = {
+      from: aim.bind ? { id: aim.bind.id, point: start } : undefined,
+      to: hit ? { id: hit.id, point: hit.point } : undefined,
+      rawEnd: { x: wx, y: wy },
+      toEnteredAt: hit ? (held ?? performance.now()) : undefined,
+    };
     scene.draftShape = createShapeFromBox(
       "arrow",
-      arrowStart.x,
-      arrowStart.y,
+      start.x,
+      start.y,
       wx,
       wy,
       ui.color,
@@ -666,21 +867,36 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     markWetDirty();
   };
 
-  const commitArrow = (start: { x: number; y: number }, end: { x: number; y: number }): boolean => {
-    if (Math.hypot(end.x - start.x, end.y - start.y) < arrowMinWorld()) return false;
+  const commitArrow = (
+    from: { x: number; y: number; bind: { id: string; point: Vec2 } | null },
+    endPoint: Vec2,
+    endBind: { id: string; point: Vec2 } | null,
+  ): boolean => {
+    if (from.bind && endBind && from.bind.id === endBind.id) return false;
+    const end = endBind ? endBind.point : endPoint;
+    const start = from.bind ? (anchorToward(from.bind.id, end) ?? from) : from;
+    // Two bound shapes may legitimately sit closer than the free-draw minimum.
+    const bothBound = Boolean(from.bind && endBind);
+    if (!bothBound && Math.hypot(end.x - start.x, end.y - start.y) < arrowMinWorld()) return false;
     const ui = useUI.getState();
     const ends = ui.connectorEnds;
     const item: SceneItem = {
       bucket: "connectors",
       value: {
         id: newStrokeId(),
-        start,
-        end,
+        // Bound ends omit coordinates so connectorEnds re-resolves them as shapes move.
+        fromId: from.bind?.id,
+        toId: endBind?.id,
+        start: from.bind ? undefined : { x: start.x, y: start.y },
+        end: endBind ? undefined : end,
         color: ui.color,
         size: ui.nibSize,
         dashed: ui.connectorDashed,
         route: ui.connectorRoute,
-        bend: ui.connectorRoute === "curve" ? defaultCurveBend(start, end) : undefined,
+        bend:
+          ui.connectorRoute === "curve"
+            ? defaultCurveBend({ x: start.x, y: start.y }, end)
+            : undefined,
         startArrow: ends === "both" ? "arrow" : "none",
         endArrow: ends === "none" ? "none" : "arrow",
       },
@@ -694,13 +910,20 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
 
   const onArrowClick = (wx: number, wy: number): void => {
     if (!arrowStart) {
-      arrowStart = { x: wx, y: wy };
-      scene.draftBind = null;
+      const hit = resolveBindEnd(scene.shapes, wx, wy);
+      arrowStart = {
+        x: hit?.point.x ?? wx,
+        y: hit?.point.y ?? wy,
+        bind: hit ? { id: hit.id, point: hit.point } : null,
+      };
+      scene.draftBind = hit ? { from: { id: hit.id, point: hit.point } } : null;
       scene.draftShape = null;
       markWetDirty();
       return;
     }
-    if (!commitArrow(arrowStart, { x: wx, y: wy })) return;
+    const endHit = resolveBindEnd(scene.shapes, wx, wy, arrowStart.bind?.id);
+    const endBind = endHit ? { id: endHit.id, point: endHit.point } : null;
+    if (!commitArrow(arrowStart, { x: wx, y: wy }, endBind)) return;
     resetArrowAim();
     finishPlacement();
   };
@@ -855,8 +1078,31 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     markPaperDirty();
   };
 
+  const startEndpoint = (which: "from" | "to", wx: number, wy: number, pointerId: number): void => {
+    gesture = { kind: "endpoint", pointerId, which, before: snapshotSelection() };
+    applyEndpoint(which, wx, wy);
+    el.style.cursor = "grabbing";
+    markPaperDirty();
+  };
+
+  const updateEndpoint = (wx: number, wy: number): void => {
+    if (gesture.kind !== "endpoint") return;
+    restoreSnapshot(gesture.before);
+    applyEndpoint(gesture.which, wx, wy);
+    markPaperDirty();
+  };
+
+  const commitEndpoint = (): void => {
+    if (gesture.kind !== "endpoint") return;
+    const after = snapshotSelection();
+    if (JSON.stringify(after) !== JSON.stringify(gesture.before)) {
+      pushOp({ type: "mutate", before: gesture.before, after });
+    }
+    gesture = { kind: "idle" };
+  };
+
   const startResize = (
-    handle: Exclude<Handle, "rotate" | "delete" | "edit" | "bend">,
+    handle: Exclude<Handle, "rotate" | "delete" | "edit" | "bend" | "from" | "to">,
     wx: number,
     wy: number,
     pointerId: number,
@@ -865,8 +1111,9 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     const startBox = selectionScaleBox();
     if (!frame || !startBox) return;
     const local = frameToLocal(wx, wy, frame);
-    const cornerX = handle.includes("w") ? startBox.x : startBox.x + startBox.w;
-    const cornerY = handle.includes("n") ? startBox.y : startBox.y + startBox.h;
+    const anchor = handleAnchor(startBox, handle);
+    const cornerX = anchor.x;
+    const cornerY = anchor.y;
     gesture = {
       kind: "resize",
       pointerId,
@@ -1086,6 +1333,10 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       commitBend();
       return;
     }
+    if (gesture.kind === "endpoint") {
+      commitEndpoint();
+      return;
+    }
     if (gesture.kind === "rotate") {
       commitRotate();
       return;
@@ -1121,7 +1372,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       el.style.cursor = "pointer";
       return;
     }
-    if (handle === "rotate" || handle === "bend") {
+    if (handle === "rotate" || handle === "bend" || handle === "from" || handle === "to") {
       el.style.cursor = "grab";
       return;
     }
@@ -1146,8 +1397,22 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     noteInteraction();
 
     event.preventDefault();
+    useUI.getState().setContextMenu(null);
+    scheduleLongPress(localPoint(el, event).x, localPoint(el, event).y);
 
     if (event.pointerType === "pen") penDown = true;
+
+    if (gesture.kind === "draw" && event.pointerType === "pen") {
+      const already = localPoint(el, event);
+      pointers.set(event.pointerId, {
+        x: already.x,
+        y: already.y,
+        type: event.pointerType,
+      });
+      el.setPointerCapture(event.pointerId);
+      gesture.pointerId = event.pointerId;
+      return;
+    }
 
     const screen = localPoint(el, event);
     const palm = isPalmRejected(event);
@@ -1196,6 +1461,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
         lastSx: screen.x,
         lastSy: screen.y,
         removed,
+        splitIds: new Set(),
       };
       el.style.cursor = "cell";
       return;
@@ -1212,6 +1478,14 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       performance.now() > ignoreTextUntil &&
       (event.detail >= 2 || isDoubleTap(screen.x, screen.y))
     ) {
+      // Stepping into a group outranks text editing: the second click should reach the
+      // child under the pointer, and only a further double-click then edits its text.
+      const inner = ui.tool === "select" ? hitSelectable(world.x, world.y) : null;
+      if (inner && enterGroupAt(inner.id)) {
+        setSelection(expandToGroups([inner.id]));
+        gesture = { kind: "idle" };
+        return;
+      }
       if (beginTextEditAt(el, world.x, world.y)) {
         finishPlacement();
         gesture = { kind: "idle" };
@@ -1267,12 +1541,21 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       return;
     }
 
-    startDraw(event, screen);
+    startDraw(
+      sampleFromPointer(event, screen.x, screen.y),
+      screen,
+      event.pointerId,
+      "pointer",
+      event.pointerType === "pen",
+    );
   };
 
   const onPointerMove = (event: PointerEvent): void => {
     noteInteraction();
     const screen = localPoint(el, event);
+    if (longPressOrigin && Math.hypot(screen.x - longPressOrigin.x, screen.y - longPressOrigin.y) > 10) {
+      cancelLongPress();
+    }
     if (pointers.has(event.pointerId)) {
       pointers.set(event.pointerId, {
         x: screen.x,
@@ -1317,11 +1600,12 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       return;
     }
 
-    if (gesture.kind === "draw" && gesture.pointerId === event.pointerId) {
-      for (const sample of coalescedSamples(event)) {
-        const p = localPoint(el, sample);
-        appendDrawSample(sample, p.x, p.y);
-      }
+    if (
+      gesture.kind === "draw" &&
+      (gesture.pointerId === event.pointerId || event.pointerType === "pen")
+    ) {
+      if (event.pointerType === "pen") gesture.pointerId = event.pointerId;
+      appendPointerSamples(event, "pointer");
       setPredictedTip(event);
       return;
     }
@@ -1359,6 +1643,12 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     if (gesture.kind === "bend" && gesture.pointerId === event.pointerId) {
       const world = toWorld(screen.x, screen.y);
       updateBend(world.x, world.y);
+      return;
+    }
+
+    if (gesture.kind === "endpoint" && gesture.pointerId === event.pointerId) {
+      const world = toWorld(screen.x, screen.y);
+      updateEndpoint(world.x, world.y);
       return;
     }
 
@@ -1408,9 +1698,12 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   };
 
   const endPointer = (event: PointerEvent): void => {
+    cancelLongPress();
     if (event.pointerType === "pen") {
-      penDown = false;
-      palmBlockUntil = performance.now() + PALM_GRACE_MS;
+      if (stylusTouchIds.size === 0) {
+        penDown = false;
+        palmBlockUntil = performance.now() + PALM_GRACE_MS;
+      }
     }
 
     pointers.delete(event.pointerId);
@@ -1429,10 +1722,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       gesture.kind === "idle";
 
     if (gesture.kind === "draw" && gesture.pointerId === event.pointerId) {
-      for (const sample of coalescedSamples(event)) {
-        const p = localPoint(el, sample);
-        appendDrawSample(sample, p.x, p.y);
-      }
+      appendPointerSamples(event, "pointer");
       commitDraw();
     } else if (gesture.kind === "create" && gesture.pointerId === event.pointerId) {
       const world = toWorld(localPoint(el, event).x, localPoint(el, event).y);
@@ -1443,6 +1733,8 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       commitResize();
     } else if (gesture.kind === "bend" && gesture.pointerId === event.pointerId) {
       commitBend();
+    } else if (gesture.kind === "endpoint" && gesture.pointerId === event.pointerId) {
+      commitEndpoint();
     } else if (gesture.kind === "rotate" && gesture.pointerId === event.pointerId) {
       commitRotate();
     } else if (gesture.kind === "marquee" && gesture.pointerId === event.pointerId) {
@@ -1500,8 +1792,21 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     if (scene.wetStroke) markWetDirty();
   };
 
-  const onContextMenu = (event: Event): void => {
+  const openContext = (sx: number, sy: number): void => {
+    const world = toWorld(sx, sy);
+    const hit = hitSelectable(world.x, world.y);
+    if (hit && !isSelected(hit.id)) setSelection(expandToGroups([hit.id]));
+    useUI.getState().setContextMenu({
+      x: sx,
+      y: sy,
+      kind: hit || scene.selectedIds.length > 0 ? "selection" : "canvas",
+    });
+  };
+
+  const onContextMenu = (event: MouseEvent): void => {
     event.preventDefault();
+    const p = localPoint(el, event);
+    openContext(p.x, p.y);
   };
 
   const nudge = (dx: number, dy: number): void => {
@@ -1567,10 +1872,27 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       void openDocumentFile();
       return;
     }
+    if (meta && event.code === "KeyK") {
+      event.preventDefault();
+      const ui = useUI.getState();
+      ui.setCommandOpen(!ui.commandOpen);
+      return;
+    }
     if (meta && event.code === "KeyF") {
       event.preventDefault();
       useUI.getState().setHelpOpen(false);
       useUI.getState().setSearchOpen(true);
+      return;
+    }
+    if (meta && event.code === "Digit1") {
+      event.preventDefault();
+      zoomToSelection();
+      return;
+    }
+    if (meta && event.shiftKey && event.code === "Digit0") {
+      event.preventDefault();
+      const view = getViewportSize();
+      fitToContent(view.width || 800, view.height || 600, 72);
       return;
     }
     if (meta && event.code === "BracketRight") {
@@ -1586,6 +1908,21 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
 
     if (event.code === "Escape") {
       const ui = useUI.getState();
+      if (ui.contextMenu) {
+        event.preventDefault();
+        ui.setContextMenu(null);
+        return;
+      }
+      if (ui.commandOpen) {
+        event.preventDefault();
+        ui.setCommandOpen(false);
+        return;
+      }
+      if (ui.documentsOpen) {
+        event.preventDefault();
+        ui.setDocumentsOpen(false);
+        return;
+      }
       if (ui.moreOpen) {
         event.preventDefault();
         ui.setMoreOpen(false);
@@ -1692,6 +2029,13 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     if (meta && event.code === "KeyD") {
       event.preventDefault();
       if (gesture.kind === "idle") duplicateSelection();
+      return;
+    }
+    if (meta && event.code === "KeyG") {
+      event.preventDefault();
+      if (gesture.kind !== "idle") return;
+      if (event.shiftKey) ungroupSelection();
+      else groupSelection();
       return;
     }
 
@@ -1863,14 +2207,93 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     const ev = event as PointerEvent;
     if (gesture.kind !== "draw" || gesture.pointerId !== ev.pointerId) return;
     if (isPalmRejected(ev)) return;
-    const screen = localPoint(el, ev);
-    const tip = sampleFromPointer(ev, screen.x, screen.y);
-    if (scene.wetPredicted.length > 0) {
-      scene.wetPredicted[scene.wetPredicted.length - 1] = tip;
-    } else {
-      scene.wetPredicted = [tip];
+    appendPointerSamples(ev, "raw");
+    setPredictedTip(ev);
+  };
+
+  const asStylusTouch = (touch: Touch): StylusTouchLike => {
+    const apple = touch as Touch & {
+      touchType?: string;
+      altitudeAngle?: number;
+      azimuthAngle?: number;
+    };
+    return {
+      identifier: apple.identifier,
+      clientX: apple.clientX,
+      clientY: apple.clientY,
+      force: apple.force,
+      altitudeAngle: apple.altitudeAngle,
+      azimuthAngle: apple.azimuthAngle,
+      touchType: apple.touchType,
+    };
+  };
+
+  const feedStylusTouch = (touch: StylusTouchLike, timeStamp: number, phase: "start" | "move" | "end"): void => {
+    const screen = localPoint(el, touch);
+    const point = sampleFromTouch(touch, screen.x, screen.y, timeStamp);
+    if (phase === "start") {
+      stylusTouchIds.add(touch.identifier);
+      penDown = true;
+      if (gesture.kind === "idle" && useUI.getState().tool === "pen") {
+        startDraw(point, screen, -(touch.identifier + 1), "touch", true);
+        return;
+      }
     }
-    markWetDirty();
+    if (phase === "end") stylusTouchIds.delete(touch.identifier);
+    if (gesture.kind === "draw") appendDrawSample(point, screen.x, screen.y, "touch", true);
+  };
+
+  const onTouchStart = (event: TouchEvent): void => {
+    const apple = isAppleTouchDevice();
+    let consumed = false;
+    for (const touch of Array.from(event.changedTouches)) {
+      const stylus = asStylusTouch(touch);
+      if (!shouldFeedTouchSample(stylus, { appleDevice: apple, penDrawing: gesture.kind === "draw" })) {
+        continue;
+      }
+      consumed = true;
+      feedStylusTouch(stylus, event.timeStamp, "start");
+    }
+    if (consumed) event.preventDefault();
+  };
+
+  const onTouchMove = (event: TouchEvent): void => {
+    const apple = isAppleTouchDevice();
+    let consumed = false;
+    for (const touch of Array.from(event.changedTouches)) {
+      const stylus = asStylusTouch(touch);
+      if (!shouldFeedTouchSample(stylus, { appleDevice: apple, penDrawing: gesture.kind === "draw" })) {
+        continue;
+      }
+      consumed = true;
+      feedStylusTouch(stylus, event.timeStamp, "move");
+    }
+    if (consumed) event.preventDefault();
+  };
+
+  const onTouchEnd = (event: TouchEvent): void => {
+    const apple = isAppleTouchDevice();
+    let consumed = false;
+    for (const touch of Array.from(event.changedTouches)) {
+      const stylus = asStylusTouch(touch);
+      if (
+        !stylusTouchIds.has(touch.identifier) &&
+        !shouldFeedTouchSample(stylus, { appleDevice: apple, penDrawing: gesture.kind === "draw" })
+      ) {
+        continue;
+      }
+      consumed = true;
+      feedStylusTouch(stylus, event.timeStamp, "end");
+    }
+    if (consumed) event.preventDefault();
+    if (stylusTouchIds.size === 0) {
+      if (gesture.kind === "draw") commitDraw();
+      const penPointer = [...pointers.values()].some((p) => p.type === "pen");
+      if (!penPointer) {
+        penDown = false;
+        palmBlockUntil = performance.now() + PALM_GRACE_MS;
+      }
+    }
   };
 
   const placeImageFile = async (file: File, wx: number, wy: number): Promise<void> => {
@@ -1908,14 +2331,31 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
 
   const onPaste = (event: ClipboardEvent): void => {
     if (isTextEditing()) return;
-    const item = [...(event.clipboardData?.items ?? [])].find((entry) => entry.type.startsWith("image/"));
-    if (!item) return;
-    const file = item.getAsFile();
-    if (!file) return;
-    event.preventDefault();
-    const view = getViewportSize();
-    const world = toWorld(view.width / 2, view.height / 2);
-    void placeImageFile(file, world.x, world.y);
+    const data = event.clipboardData;
+    if (!data) return;
+    const json =
+      data.getData("application/x-drawlapse+json") ||
+      (() => {
+        const text = data.getData("text/plain");
+        if (text.includes("\"items\"") && text.includes("\"bucket\"")) return text;
+        return "";
+      })();
+    if (json && pasteFromPayload(json)) {
+      event.preventDefault();
+      return;
+    }
+    const item = [...(data.items ?? [])].find((entry) => entry.type.startsWith("image/"));
+    if (item) {
+      const file = item.getAsFile();
+      if (!file) return;
+      event.preventDefault();
+      const view = getViewportSize();
+      const world = toWorld(view.width / 2, view.height / 2);
+      void placeImageFile(file, world.x, world.y);
+      return;
+    }
+    const text = data.getData("text/plain");
+    if (text && pasteTextAsShape(text)) event.preventDefault();
   };
 
   el.addEventListener("pointerdown", onPointerDown);
@@ -1923,6 +2363,10 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   el.addEventListener("pointerrawupdate", onRawUpdate);
   el.addEventListener("pointerup", endPointer);
   el.addEventListener("pointercancel", endPointer);
+  el.addEventListener("touchstart", onTouchStart, { passive: false });
+  el.addEventListener("touchmove", onTouchMove, { passive: false });
+  el.addEventListener("touchend", onTouchEnd, { passive: false });
+  el.addEventListener("touchcancel", onTouchEnd, { passive: false });
   el.addEventListener("wheel", onWheel, { passive: false });
   el.addEventListener("contextmenu", onContextMenu);
   el.addEventListener("dragover", onDragOver);
@@ -1939,6 +2383,10 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     el.removeEventListener("pointerrawupdate", onRawUpdate);
     el.removeEventListener("pointerup", endPointer);
     el.removeEventListener("pointercancel", endPointer);
+    el.removeEventListener("touchstart", onTouchStart);
+    el.removeEventListener("touchmove", onTouchMove);
+    el.removeEventListener("touchend", onTouchEnd);
+    el.removeEventListener("touchcancel", onTouchEnd);
     endLaserTrail();
     el.removeEventListener("wheel", onWheel);
     el.removeEventListener("contextmenu", onContextMenu);

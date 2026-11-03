@@ -56,8 +56,15 @@ export function getShapeById(id: string): Shape | undefined {
   return scene.shapes.find((s) => s.id === id);
 }
 
+let paperDirtyHook: (() => void) | null = null;
+
+export function setPaperDirtyHook(fn: () => void): void {
+  paperDirtyHook = fn;
+}
+
 export function markPaperDirty(): void {
   scene.paperDirty = true;
+  paperDirtyHook?.();
   scheduleFrame();
 }
 

@@ -1,8 +1,19 @@
+import { cameraForBox, easeCameraTo, fitToContent } from "./camera";
 import { pushOp } from "./history";
-import { getViewportSize } from "./render";
-import { markCameraChanged, markPaperDirty, scene } from "./scene";
+import { markPaperDirty, scene } from "./scene";
+import { selectionBounds } from "./selection";
 import { shapeCenter } from "./shapes";
 import type { Shape, Stroke } from "./types";
+
+function viewSize(): { width: number; height: number } {
+  if (typeof document === "undefined") return { width: 800, height: 600 };
+  const el = document.querySelector<HTMLElement>("[data-ic-viewport]");
+  if (el) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 8 && rect.height > 8) return { width: rect.width, height: rect.height };
+  }
+  return { width: window.innerWidth || 800, height: window.innerHeight || 600 };
+}
 
 export function isBoxShape(
   shape: Shape,
@@ -131,6 +142,14 @@ export function sendBack(): void {
   markPaperDirty();
 }
 
+export function bringToFront(): void {
+  bringForward();
+}
+
+export function sendToBack(): void {
+  sendBack();
+}
+
 export type SearchHit = { id: string; bucket: "shapes" | "connectors"; x: number; y: number };
 
 export function searchText(query: string): SearchHit[] {
@@ -163,12 +182,31 @@ export function searchText(query: string): SearchHit[] {
   return hits;
 }
 
-export function focusWorld(wx: number, wy: number): void {
-  const { width, height } = getViewportSize();
+export function zoomToSelection(): void {
+  const { width, height } = viewSize();
   const w = width > 8 ? width : 800;
   const h = height > 8 ? height : 600;
-  scene.camera.x = w / 2 - wx * scene.camera.scale;
-  scene.camera.y = h / 2 - wy * scene.camera.scale;
-  markCameraChanged();
+  const box = selectionBounds();
+  if (!box) {
+    fitToContent(w, h, 72);
+    markPaperDirty();
+    return;
+  }
+  easeCameraTo(cameraForBox([box.x, box.y, box.x + box.w, box.y + box.h], w, h, 72));
+  markPaperDirty();
+}
+
+export function focusWorld(wx: number, wy: number): void {
+  const { width, height } = viewSize();
+  const w = width > 8 ? width : 800;
+  const h = height > 8 ? height : 600;
+  easeCameraTo(
+    {
+      x: w / 2 - wx * scene.camera.scale,
+      y: h / 2 - wy * scene.camera.scale,
+      scale: scene.camera.scale,
+    },
+    280,
+  );
   markPaperDirty();
 }

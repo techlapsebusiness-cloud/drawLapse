@@ -19,6 +19,20 @@ const PATHS: Record<MenuIconId, string> = {
   shortcuts: "M6 7h12M6 12h12M6 17h7",
   radial: "M12 4.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15zM12 4.5V7M12 17v2.5",
   redo: "M15.8 8.2H20v4.2M19.4 12.2a8 8 0 1 1-2.3-6.5",
+  account: "M12 12a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM6 19.2c.8-2.6 3-4.2 6-4.2s5.2 1.6 6 4.2",
+  cut: "M7 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8.6 9.4 20 4M8.6 14.6 20 20",
+  copy: "M8 8h10v12H8zM6 16H5V4h11v2",
+  paste: "M8 5h8M9 3h6v4H9zM7 8h10v12H7z",
+  delete: "M6 7h12M9 7V5h6v2M9 10v8M12 10v8M15 10v8M8 7l1 13h6l1-13",
+  group: "M6 8h6v6H6zM12 12h6v6h-6z",
+  ungroup: "M6 7h5v5H6zM13 12h5v5h-5zM11 9h2M12 8v2",
+  front: "M7 6h8v6H7zM9 12h8v6H9z",
+  back: "M9 12h8v6H9zM7 6h8v6H7z",
+  lock: "M8 11V8a4 4 0 0 1 8 0v3M7 11h10v9H7z",
+  select: "M5 5h6v6H5zM13 13h6v6h-6z",
+  zoom: "M11 11a4.5 4.5 0 1 1 0.01 0zM14.5 14.5 19 19M8 11h6",
+  grid: "M6 6h12v12H6zM6 12h12M12 6v12",
+  docs: "M6 5h8l4 4v10H6zM14 5v4h4",
 };
 
 export function MenuGlyph({ id }: { id: MenuIconId }) {

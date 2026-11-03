@@ -1,6 +1,7 @@
 import { archIconLayout } from "./archIcons";
 import { isProviderLogo } from "./archLogos";
 import { rotationOf } from "./geom";
+import { quantizeHz } from "./loop";
 import { shapeCenter } from "./shapes";
 import { seedFromId } from "./theme";
 import type { Shape, StampKind } from "./types";
@@ -30,6 +31,10 @@ function phaseOf(id: string): number {
   return ((seedFromId(id) % 1000) / 1000) * Math.PI * 2;
 }
 
+/**
+ * Shared time base in seconds. Rates are quantized where they are applied, not here, so
+ * each animation's cycle count over the loop stays a whole number for any loop length.
+ */
 function clock(tMs: number, id: string, hz: number): number {
   return (tMs / 1000) * hz + phaseOf(id) / (Math.PI * 2);
 }
@@ -160,8 +165,13 @@ function drawKind(
   }
 }
 
+/** Per-animation rate, snapped to whole cycles while an export loop is active. */
+function rate(hz: number): number {
+  return quantizeHz(hz);
+}
+
 function frac(t: number, hz = 1): number {
-  return ((t * hz) % 1 + 1) % 1;
+  return ((t * rate(hz)) % 1 + 1) % 1;
 }
 
 function quad(
@@ -334,7 +344,7 @@ function cubeFlash(
   t: number,
   color: string,
 ): void {
-  const u = (Math.sin(t * Math.PI * 2 * 0.9) + 1) / 2;
+  const u = (Math.sin(t * Math.PI * 2 * rate(0.9)) + 1) / 2;
   if (u < 0.55) return;
   ctx.beginPath();
   ctx.fillStyle = withAlpha(color, (u - 0.55) * 1.4);
@@ -433,7 +443,7 @@ function letterFlash(
   t: number,
   color: string,
 ): void {
-  const u = (Math.sin(t * Math.PI * 2 * 1.2) + 1) / 2;
+  const u = (Math.sin(t * Math.PI * 2 * rate(1.2)) + 1) / 2;
   ctx.beginPath();
   ctx.strokeStyle = withAlpha(color, 0.25 + u * 0.55);
   ctx.lineWidth = Math.max(2, s * 0.12);
@@ -476,7 +486,7 @@ function blink(
   t: number,
   color = "#fff",
 ): void {
-  if (Math.sin(t * Math.PI * 2 * 1.6) < 0.35) return;
+  if (Math.sin(t * Math.PI * 2 * rate(1.6)) < 0.35) return;
   dot(ctx, x, y, r, color, 0.95);
 }
 
@@ -532,7 +542,7 @@ function flakeSpin(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: num
 }
 
 function searchSweep(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, t: number): void {
-  const a = t * Math.PI * 2 * 0.55;
+  const a = t * Math.PI * 2 * rate(0.55);
   dot(
     ctx,
     cx - s * 0.15 + Math.cos(a) * s * 0.4,
@@ -552,7 +562,7 @@ function orbitDot(
   t: number,
   color: string,
 ): void {
-  const a = t * Math.PI * 2 * 0.5;
+  const a = t * Math.PI * 2 * rate(0.5);
   const x = Math.cos(a) * rx;
   const y = Math.sin(a) * ry;
   const cs = Math.cos(rot);
@@ -561,7 +571,7 @@ function orbitDot(
 }
 
 function elasticWave(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, t: number): void {
-  const u = (Math.sin(t * Math.PI * 2 * 1.1) + 1) / 2;
+  const u = (Math.sin(t * Math.PI * 2 * rate(1.1)) + 1) / 2;
   ctx.beginPath();
   ctx.strokeStyle = withAlpha("#1D1D1D", 0.35 + u * 0.5);
   ctx.lineWidth = Math.max(2, s * 0.1);
@@ -598,7 +608,7 @@ function paypalShine(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: n
 }
 
 function squarePulse(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, t: number): void {
-  const u = (Math.sin(t * Math.PI * 2 * 0.9) + 1) / 2;
+  const u = (Math.sin(t * Math.PI * 2 * rate(0.9)) + 1) / 2;
   const pad = s * (0.28 - u * 0.06);
   ctx.beginPath();
   ctx.strokeStyle = withAlpha("#fff", 0.35 + u * 0.5);
@@ -633,7 +643,7 @@ function gpaySpin(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: numb
 }
 
 function chevronHop(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, t: number): void {
-  const u = (Math.sin(t * Math.PI * 2 * 1.1) + 1) / 2;
+  const u = (Math.sin(t * Math.PI * 2 * rate(1.1)) + 1) / 2;
   ctx.beginPath();
   ctx.strokeStyle = withAlpha("#fff", 0.45 + u * 0.5);
   ctx.lineWidth = Math.max(2, s * 0.12);
@@ -680,7 +690,10 @@ function drawMonitor(
   const n = 8;
   for (let i = 0; i < n; i++) {
     const u = i / (n - 1);
-    const wave = Math.sin(t * Math.PI * 2 * 0.7 + u * 4.2) * 0.22 + Math.sin(t * 3.1 + u * 7) * 0.1;
+    // Second term was 3.1 rad/s; expressed in cycles so it quantizes with everything else.
+    const wave =
+      Math.sin(t * Math.PI * 2 * rate(0.7) + u * 4.2) * 0.22 +
+      Math.sin(t * Math.PI * 2 * rate(3.1 / (Math.PI * 2)) + u * 7) * 0.1;
     pts.push({
       x: cx - s + u * s * 2,
       y: cy + s * 0.08 - wave * s,
@@ -709,7 +722,7 @@ function drawDb(
   color: string,
   t: number,
 ): void {
-  const u = (Math.sin(t * Math.PI * 2 * 0.55) + 1) / 2;
+  const u = (Math.sin(t * Math.PI * 2 * rate(0.55)) + 1) / 2;
   const y = cy - s * 0.55 + u * s * 1.1;
   ctx.beginPath();
   ctx.strokeStyle = withAlpha(color, 0.85);
@@ -725,7 +738,7 @@ function drawServer(
   color: string,
   t: number,
 ): void {
-  const active = Math.floor(((t * 1.4) % 1) * 3);
+  const active = Math.floor(((t * rate(1.4)) % 1) * 3);
   for (let i = 0; i < 3; i++) {
     const dy = [-0.7, 0, 0.7][i] ?? 0;
     const on = i === active;
@@ -744,7 +757,7 @@ function drawWorkers(
   color: string,
   t: number,
 ): void {
-  const a = t * Math.PI * 2 * 0.55;
+  const a = t * Math.PI * 2 * rate(0.55);
   for (const off of [0, Math.PI]) {
     dot(ctx, cx + Math.cos(a + off) * s * 1.05, cy + Math.sin(a + off) * s * 1.05, Math.max(2, s * 0.12), color);
   }
@@ -758,7 +771,7 @@ function drawFunction(
   color: string,
   t: number,
 ): void {
-  const u = ((t * 0.7) % 1 + 1) % 1;
+  const u = ((t * rate(0.7)) % 1 + 1) % 1;
   const x = cx - s * 0.35 + u * s * 0.55;
   const y = cy - s + u * s * 2;
   dot(ctx, x, y, Math.max(2, s * 0.12), color);
@@ -772,7 +785,7 @@ function drawCache(
   color: string,
   t: number,
 ): void {
-  const active = Math.floor(((t * 1.1) % 1) * 3);
+  const active = Math.floor(((t * rate(1.1)) % 1) * 3);
   for (let i = 0; i < 3; i++) {
     const dy = [-0.65, 0, 0.65][i] ?? 0;
     if (i !== active) continue;
@@ -795,7 +808,7 @@ function drawQueue(
   color: string,
   t: number,
 ): void {
-  const u = ((t * 0.65) % 1 + 1) % 1;
+  const u = ((t * rate(0.65)) % 1 + 1) % 1;
   const x = cx - s * 0.7 + u * s * 1.4;
   roundedDot(ctx, x, cy, s * 0.2, s * 0.42, color);
 }
@@ -822,7 +835,7 @@ function drawStorage(
   color: string,
   t: number,
 ): void {
-  const u = (Math.sin(t * Math.PI * 2 * 0.4) + 1) / 2;
+  const u = (Math.sin(t * Math.PI * 2 * rate(0.4)) + 1) / 2;
   const h = s * 0.2 + u * s * 0.55;
   ctx.beginPath();
   ctx.fillStyle = withAlpha(color, 0.4);
@@ -845,11 +858,11 @@ function drawEventBus(
     [cx, cy - s * 0.75],
     [cx, cy + s * 0.75],
   ] as const;
-  const active = Math.floor(((t * 1.2) % 1) * nodes.length);
+  const active = Math.floor(((t * rate(1.2)) % 1) * nodes.length);
   const cur = nodes[active];
   const next = nodes[(active + 1) % nodes.length];
   if (cur && next) {
-    const u = ((t * 1.2) % 1) * nodes.length - active;
+    const u = ((t * rate(1.2)) % 1) * nodes.length - active;
     dot(ctx, cur[0] + (next[0] - cur[0]) * u, cur[1] + (next[1] - cur[1]) * u, Math.max(2, s * 0.12), color);
   }
   for (let i = 0; i < nodes.length; i++) {
@@ -870,7 +883,7 @@ function drawCdn(
   color: string,
   t: number,
 ): void {
-  const a = t * Math.PI * 2 * 0.45;
+  const a = t * Math.PI * 2 * rate(0.45);
   for (const off of [0, Math.PI]) {
     dot(ctx, cx + Math.cos(a + off) * s * 0.95, cy + Math.sin(a + off) * s * 0.55, Math.max(2, s * 0.11), color);
   }
@@ -885,8 +898,8 @@ function drawGateway(
   t: number,
 ): void {
   const angles = [-2.2, -0.7, 0.7, 2.2];
-  const u = ((t * 0.8) % 1 + 1) % 1;
-  const spoke = Math.floor(((t * 0.8) % 1) * angles.length);
+  const u = ((t * rate(0.8)) % 1 + 1) % 1;
+  const spoke = Math.floor(((t * rate(0.8)) % 1) * angles.length);
   const a = angles[spoke] ?? 0;
   const inward = u < 0.5;
   const p = inward ? u * 2 : (u - 0.5) * 2;
@@ -903,7 +916,7 @@ function drawLoadBalancer(
   t: number,
 ): void {
   const leaves = [-0.85, 0, 0.85];
-  const cycle = ((t * 0.7) % 1 + 1) % 1;
+  const cycle = ((t * rate(0.7)) % 1 + 1) % 1;
   const leaf = Math.floor(cycle * 3);
   const u = cycle * 3 - leaf;
   const dx = leaves[leaf] ?? 0;
@@ -922,7 +935,7 @@ function drawLaptopFlash(
   color: string,
   t: number,
 ): void {
-  const flash = Math.sin(t * Math.PI * 2 * 0.9) > 0.55;
+  const flash = Math.sin(t * Math.PI * 2 * rate(0.9)) > 0.55;
   if (!flash) return;
   ctx.beginPath();
   ctx.fillStyle = withAlpha(color, 0.28);
@@ -938,7 +951,7 @@ function drawPhonePing(
   color: string,
   t: number,
 ): void {
-  const u = ((t * 0.75) % 1 + 1) % 1;
+  const u = ((t * rate(0.75)) % 1 + 1) % 1;
   const r = s * 0.25 + u * s * 0.7;
   ctx.beginPath();
   ctx.strokeStyle = withAlpha(color, 0.7 * (1 - u));
@@ -958,7 +971,7 @@ function drawCloud(
     [0, 0.55],
     [0.5, -0.4],
   ] as const) {
-    const u = ((t * 0.35 + off) % 1 + 1) % 1;
+    const u = ((t * rate(0.35) + off) % 1 + 1) % 1;
     dot(ctx, cx - s * 0.7 + u * s * 1.4, cy + Math.sin(u * Math.PI) * s * amp * 0.25, Math.max(2.2, s * 0.13), color, 0.7);
   }
 }
@@ -971,7 +984,7 @@ function drawAuth(
   color: string,
   t: number,
 ): void {
-  const tick = Math.sin(t * Math.PI * 2 * 0.8) * 0.08;
+  const tick = Math.sin(t * Math.PI * 2 * rate(0.8)) * 0.08;
   ctx.save();
   ctx.translate(cx, cy + s * 0.2);
   ctx.rotate(tick);
@@ -981,7 +994,7 @@ function drawAuth(
   ctx.arc(cx, cy + s * 0.38, s * 0.16, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
-  const blink = Math.sin(t * Math.PI * 2 * 1.4) > 0.35;
+  const blink = Math.sin(t * Math.PI * 2 * rate(1.4)) > 0.35;
   if (blink) {
     ctx.beginPath();
     ctx.fillStyle = withAlpha(color, 0.9);
@@ -1005,7 +1018,7 @@ function drawUsers(
         [cx + s * 0.48, cy - s * 0.55 * 0.68 + s * 0.08],
       ]
     : [[cx, cy - s * 0.55]];
-  const u = (Math.sin(t * Math.PI * 2 * 0.9) + 1) / 2;
+  const u = (Math.sin(t * Math.PI * 2 * rate(0.9)) + 1) / 2;
   for (const head of heads) {
     const hx = head[0];
     const hy = head[1];
@@ -1025,7 +1038,7 @@ function drawCart(
   color: string,
   t: number,
 ): void {
-  const u = ((t * 0.7) % 1 + 1) % 1;
+  const u = ((t * rate(0.7)) % 1 + 1) % 1;
   const x = cx + s * 0.15;
   const y0 = cy - s * 0.85;
   const y1 = cy + s * 0.05;
@@ -1040,7 +1053,7 @@ function drawPayment(
   color: string,
   t: number,
 ): void {
-  const u = ((t * 0.8) % 1 + 1) % 1;
+  const u = ((t * rate(0.8)) % 1 + 1) % 1;
   const x = cx - s * 0.95 + u * s * 1.9;
   ctx.beginPath();
   ctx.strokeStyle = withAlpha(color, 0.85);
@@ -1065,7 +1078,7 @@ function drawInventory(
     [cx - s, cy + s * 0.42],
     [cx - s, cy - s * 0.42],
   ] as const;
-  const i = Math.floor(((t * 0.85) % 1) * corners.length);
+  const i = Math.floor(((t * rate(0.85)) % 1) * corners.length);
   const p = corners[i];
   if (p) dot(ctx, p[0], p[1], Math.max(2, s * 0.11), color);
 }

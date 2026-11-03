@@ -8,7 +8,21 @@ export type MenuIconId =
   | "laser"
   | "shortcuts"
   | "radial"
-  | "redo";
+  | "redo"
+  | "account"
+  | "cut"
+  | "copy"
+  | "paste"
+  | "delete"
+  | "group"
+  | "ungroup"
+  | "front"
+  | "back"
+  | "lock"
+  | "select"
+  | "zoom"
+  | "grid"
+  | "docs";
 
 export type MenuContext = {
   dirty: boolean;
@@ -50,6 +64,7 @@ export const MORE_MENU: readonly MenuRow[] = [
   { kind: "section", label: "File" },
   { kind: "action", id: "save", icon: "save", label: "Save", shortcut: "⌘S", badge: "dirty" },
   { kind: "action", id: "open", icon: "open", label: "Open", shortcut: "⌘O" },
+  { kind: "action", id: "documents", icon: "docs", label: "Documents" },
   { kind: "action", id: "export", icon: "export", label: "Export & print", shortcut: "⌘P" },
   { kind: "action", id: "video", icon: "video", label: "Export video" },
   { kind: "section", label: "Canvas" },
@@ -82,6 +97,7 @@ export const MORE_MENU: readonly MenuRow[] = [
     available: (s) => s.canRadial,
   },
   { kind: "action", id: "shortcuts", icon: "shortcuts", label: "Shortcuts", shortcut: "?" },
+  { kind: "action", id: "account", icon: "account", label: "Account" },
 ];
 
 export function sectionColumns(rows: readonly MenuRow[]): { label: string; rows: MenuRow[] }[] {

@@ -93,6 +93,3 @@ export function MenuRows({
   );
 }
 
-export function rowsFor(ctx: MenuContext): MenuRow[] {
-  return visibleRows(MORE_MENU, ctx);
-}

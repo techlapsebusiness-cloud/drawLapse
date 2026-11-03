@@ -183,6 +183,17 @@
   border-color: var(--border);
 }
 
+.iconBtn:disabled,
+.action:disabled {
+  opacity: 0.35;
+}
+
+.action input[type="range"] {
+  width: 64px;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .textColor:hover,
   .iconBtn:hover,

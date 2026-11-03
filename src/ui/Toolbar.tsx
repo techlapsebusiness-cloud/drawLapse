@@ -11,6 +11,7 @@ import { useUI } from "./store";
 import { BottomBar } from "./chrome/BottomBar";
 import { Hint } from "./chrome/Hint";
 import { PanelHost } from "./chrome/PanelHost";
+import { ShapedToast } from "./chrome/ShapedToast";
 import { applyChromeBottom, safeAreaInsetBottom, useChrome } from "./chrome/useChrome";
 import { RadialToolbar } from "./radial/RadialToolbar";
 import { radialIsActive } from "./radial/useRadial";
@@ -158,6 +159,7 @@ export function Toolbar() {
       ) : (
         <Hint key={`${tool}:${selectMode}`} chrome={chrome} />
       )}
+      <ShapedToast chrome={chrome} />
       {radialOn ? null : <BottomBar chrome={chrome} barRef={barRef} onPickTool={pickTool} />}
       <RadialToolbar chrome={chrome} />
     </div>

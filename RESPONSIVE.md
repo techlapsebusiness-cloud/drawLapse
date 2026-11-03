@@ -4,7 +4,7 @@ Companion to `PROJECT.md` (what the product is) and `UI/UX.md` (how it looks tod
 
 Nothing here adds a feature. Every change is a refactor of existing chrome.
 
-Implementation: `src/ui/chromeLayout.ts`, `src/ui/Toolbar.tsx`, `src/ui/ToolOptions.tsx`, `src/ui/BottomSheet.tsx`, `src/ui/ShortcutsModal.tsx`, `src/ui/SelectionBar.tsx`. `--chrome-bottom` lives on `:root`.
+Implementation: `src/ui/chrome/`, `src/ui/Toolbar.tsx`, `src/ui/ShortcutsModal.tsx`, `src/ui/SelectionBar.tsx`. Compact options live in `PanelHost` as a bottom sheet — there is no separate `BottomSheet.tsx`. `--chrome-bottom` lives on `:root`.
 
 ---
 

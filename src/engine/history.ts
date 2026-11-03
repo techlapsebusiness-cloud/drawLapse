@@ -1,10 +1,11 @@
 import { internShapeImages } from "./imageIntern";
 import { markDocDirty } from "./persist";
 import { scene } from "./scene";
+import { translateConnector } from "./connectors";
 import { translateShape, translateStroke } from "./shapes";
 import type { SceneItem } from "./types";
 
-export const MAX_UNDO = 80;
+export const MAX_UNDO = 500;
 
 export type HistoryOp =
   | { type: "add"; item: SceneItem }
@@ -12,7 +13,7 @@ export type HistoryOp =
   | { type: "erase"; entries: { index: number; item: SceneItem }[] }
   | {
       type: "move";
-      parts: { id: string; bucket: "shapes" | "strokes"; dx: number; dy: number }[];
+      parts: { id: string; bucket: "shapes" | "strokes" | "connectors"; dx: number; dy: number }[];
     }
     | { type: "mutate"; before: SceneItem[]; after: SceneItem[] }
     | {
@@ -30,6 +31,20 @@ export function pushOp(op: HistoryOp): void {
   while (undoStack.length > MAX_UNDO) undoStack.shift();
   bumpHistory();
   markDocDirty();
+}
+
+/**
+ * Swap the newest undo entry for `op` without growing the stack. Used when an action
+ * rewrites the result it just committed (stroke recognition revert) so the pair reads
+ * as one step to the user.
+ */
+export function replaceLastOp(op: HistoryOp): boolean {
+  if (undoStack.length === 0) return false;
+  undoStack[undoStack.length - 1] = op;
+  redoStack.length = 0;
+  bumpHistory();
+  markDocDirty();
+  return true;
 }
 
 export function undoDepth(): number {
@@ -149,11 +164,16 @@ function replaceItems(items: SceneItem[]): void {
   }
 }
 
-function applyMove(parts: { id: string; bucket: "shapes" | "strokes"; dx: number; dy: number }[]): void {
+function applyMove(
+  parts: { id: string; bucket: "shapes" | "strokes" | "connectors"; dx: number; dy: number }[],
+): void {
   for (const part of parts) {
     if (part.bucket === "shapes") {
       const shape = scene.shapes.find((s) => s.id === part.id);
       if (shape) translateShape(shape, part.dx, part.dy);
+    } else if (part.bucket === "connectors") {
+      const connector = scene.connectors.find((c) => c.id === part.id);
+      if (connector) translateConnector(connector, part.dx, part.dy);
     } else {
       const stroke = scene.strokes.find((s) => s.id === part.id);
       if (stroke) translateStroke(stroke, part.dx, part.dy);

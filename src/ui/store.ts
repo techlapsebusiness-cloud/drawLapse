@@ -11,7 +11,9 @@ import { markPaperDirty } from "../engine/scene";
 import { ARCH_STAMP_GROUPS, ARCH_STAMPS, SKETCH_STAMPS, isArchStamp, isSketchStamp } from "../engine/stamps";
 import {
   persistDrawMode,
+  persistPaper,
   readStoredDrawMode,
+  readStoredPaper,
   type DrawMode,
   type PaperTheme,
   type Sloppiness,
@@ -50,6 +52,8 @@ export type ConnectorEnds = "none" | "arrow" | "both";
 export type SelectMode = "box" | "lasso";
 export type ToolFlyout = "select" | "shapes" | null;
 export type SheetSnap = "peek" | "half" | "full";
+export type EraserMode = "object" | "part";
+export type ContextMenuState = { x: number; y: number; kind: "selection" | "canvas" };
 
 export const SELECT_MODES: readonly SelectMode[] = ["box", "lasso"];
 
@@ -164,6 +168,11 @@ type UIState = {
   smoothness: Smoothness;
   lineStyle: InkLineStyle;
   fill: FillMode;
+  recognizeStrokes: boolean;
+  highlighter: boolean;
+  eraserMode: EraserMode;
+  showGrid: boolean;
+  shapedNotice: { id: number; label: string } | null;
   connectorDashed: boolean;
   connectorRoute: ConnectorRoute;
   connectorEnds: ConnectorEnds;
@@ -192,6 +201,13 @@ type UIState = {
   setSmoothness: (smoothness: Smoothness) => void;
   setLineStyle: (lineStyle: InkLineStyle) => void;
   setFill: (fill: FillMode) => void;
+  setRecognizeStrokes: (recognizeStrokes: boolean) => void;
+  setHighlighter: (highlighter: boolean) => void;
+  setEraserMode: (eraserMode: EraserMode) => void;
+  setShowGrid: (showGrid: boolean) => void;
+  setPaperTheme: (paperTheme: PaperTheme) => void;
+  noteShaped: (label: string) => void;
+  dismissShaped: () => void;
   setConnectorDashed: (connectorDashed: boolean) => void;
   setConnectorRoute: (connectorRoute: ConnectorRoute) => void;
   setConnectorEnds: (connectorEnds: ConnectorEnds) => void;
@@ -224,6 +240,18 @@ type UIState = {
   setRadialOptionOffset: (offset: number) => void;
   moreOpen: boolean;
   setMoreOpen: (open: boolean) => void;
+  accountOpen: boolean;
+  setAccountOpen: (open: boolean) => void;
+  documentsOpen: boolean;
+  setDocumentsOpen: (open: boolean) => void;
+  commandOpen: boolean;
+  setCommandOpen: (open: boolean) => void;
+  stepsOpen: boolean;
+  setStepsOpen: (open: boolean) => void;
+  minimapOpen: boolean;
+  setMinimapOpen: (open: boolean) => void;
+  contextMenu: ContextMenuState | null;
+  setContextMenu: (menu: ContextMenuState | null) => void;
   radialHintSeen: boolean;
   markRadialHintSeen: () => void;
   sessionStrokes: number;
@@ -239,6 +267,11 @@ export const useUI = create<UIState>((set) => ({
   smoothness: 1,
   lineStyle: "solid",
   fill: "none",
+  recognizeStrokes: readStoredFlag("ic-recognize", true),
+  highlighter: readStoredFlag("ic-highlighter", false),
+  eraserMode: readStoredFlag("ic-eraser-part", false) ? "part" : "object",
+  showGrid: readStoredFlag("ic-grid", true),
+  shapedNotice: null,
   connectorDashed: false,
   connectorRoute: "straight",
   connectorEnds: "arrow",
@@ -247,7 +280,7 @@ export const useUI = create<UIState>((set) => ({
   lastOtherTool: "select",
   pendingImage: null,
   pickImageNonce: 0,
-  paperTheme: "night",
+  paperTheme: readStoredPaper(),
   sloppiness: 2,
   drawMode: readStoredDrawMode(),
   selectMode: readStoredSelectMode(),
@@ -268,6 +301,34 @@ export const useUI = create<UIState>((set) => ({
   },
   setLineStyle: (lineStyle) => set({ lineStyle }),
   setFill: (fill) => set({ fill }),
+  setRecognizeStrokes: (recognizeStrokes) => {
+    persistFlag("ic-recognize", recognizeStrokes);
+    set({ recognizeStrokes });
+  },
+  setHighlighter: (highlighter) => {
+    persistFlag("ic-highlighter", highlighter);
+    set((s) => ({
+      highlighter,
+      nibSize: highlighter ? Math.max(s.nibSize, 12) : s.nibSize,
+    }));
+  },
+  setEraserMode: (eraserMode) => {
+    persistFlag("ic-eraser-part", eraserMode === "part");
+    set({ eraserMode });
+  },
+  setShowGrid: (showGrid) => {
+    persistFlag("ic-grid", showGrid);
+    set({ showGrid });
+    markPaperDirty();
+  },
+  setPaperTheme: (paperTheme) => {
+    persistPaper(paperTheme);
+    if (typeof document !== "undefined") document.documentElement.dataset.paper = paperTheme;
+    set({ paperTheme });
+    markPaperDirty();
+  },
+  noteShaped: (label) => set((s) => ({ shapedNotice: { id: (s.shapedNotice?.id ?? 0) + 1, label } })),
+  dismissShaped: () => set({ shapedNotice: null }),
   setConnectorDashed: (connectorDashed) => set({ connectorDashed }),
   setConnectorRoute: (connectorRoute) => set({ connectorRoute }),
   setConnectorEnds: (connectorEnds) => set({ connectorEnds }),
@@ -383,6 +444,33 @@ export const useUI = create<UIState>((set) => ({
   setRadialOptionOffset: (offset) => set({ radialOptionOffset: ((offset % 360) + 360) % 360 }),
   moreOpen: false,
   setMoreOpen: (open) => set({ moreOpen: open }),
+  accountOpen: false,
+  setAccountOpen: (open) => set((s) => ({ accountOpen: open, moreOpen: open ? false : s.moreOpen })),
+  documentsOpen: false,
+  setDocumentsOpen: (open) =>
+    set((s) => ({
+      documentsOpen: open,
+      moreOpen: open ? false : s.moreOpen,
+      commandOpen: open ? false : s.commandOpen,
+    })),
+  commandOpen: false,
+  setCommandOpen: (open) =>
+    set((s) => ({
+      commandOpen: open,
+      moreOpen: open ? false : s.moreOpen,
+      searchOpen: open ? false : s.searchOpen,
+      helpOpen: open ? false : s.helpOpen,
+      contextMenu: open ? null : s.contextMenu,
+    })),
+  stepsOpen: false,
+  setStepsOpen: (open) => set({ stepsOpen: open }),
+  minimapOpen: readStoredFlag("ic-minimap", false),
+  setMinimapOpen: (open) => {
+    persistFlag("ic-minimap", open);
+    set({ minimapOpen: open });
+  },
+  contextMenu: null,
+  setContextMenu: (contextMenu) => set({ contextMenu }),
   radialHintSeen: readHintSeen(),
   markRadialHintSeen: () => {
     try {
@@ -399,7 +487,7 @@ export const useUI = create<UIState>((set) => ({
 }));
 
 if (typeof document !== "undefined") {
-  document.documentElement.dataset.paper = "night";
+  document.documentElement.dataset.paper = readStoredPaper();
 }
 
 subscribePathFocus(() => {

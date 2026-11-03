@@ -17,4 +17,6 @@ On a pen display or tablet, pressure changes the stroke width as you draw. Press
 
 Tilt is read from the stylus when the browser reports it. A mouse or trackpad still draws — you just get a steady width.
 
+Apple Pencil on Safari is sampled from the stylus touch path (not only pointer events), so solid ink and the five line styles stay smooth instead of turning into a polyline.
+
 The ink is the same pencil tool. Nothing about pressure turns the stroke into a shape.

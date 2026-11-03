@@ -64,7 +64,11 @@ export function toolTitle(id: Tool): string {
   return `${item.label} — ${item.hint}`;
 }
 
-export function getToolHint(tool: Tool, selectMode: SelectMode = "box"): string {
+export function getToolHint(
+  tool: Tool,
+  selectMode: SelectMode = "box",
+  recognizeStrokes = false,
+): string {
   switch (tool) {
     case "hand":
       return `Drag to pan · pinch or ${modKey()}-scroll to zoom`;
@@ -73,9 +77,11 @@ export function getToolHint(tool: Tool, selectMode: SelectMode = "box"): string 
         ? "Draw a loop to select · click to pick · Shift adds"
         : "Click to select · drag to move · circle handle to rotate · Shift snaps 15°";
     case "pen":
-      return "Draw freely — ink is not turned into shapes";
+      return recognizeStrokes
+        ? "Draw freely — closed loops become shapes · Marker mode in the side panel"
+        : "Draw freely — ink is not turned into shapes · Marker mode in the side panel";
     case "eraser":
-      return "Drag over marks to remove them";
+      return "Drag over marks to remove them · Object or Part in the side panel";
     case "circle":
       return "Drag to place · hold Shift for a perfect circle";
     case "rect":
@@ -85,7 +91,7 @@ export function getToolHint(tool: Tool, selectMode: SelectMode = "box"): string 
     case "cylinder":
       return "Drag to place · hold Shift for equal sides";
     case "arrow":
-      return "Drag between two shapes to connect · Straight / Curve / Z in the side panel · drag the center handle to bend";
+      return "Click a shape, then click another to connect · Straight / Curve / Z in the side panel · drag the center handle to bend";
     case "note":
       return "Drag a sticky note · double-click to type";
     case "text":
@@ -162,6 +168,11 @@ export function helpSections(): { title: string; rows: ShortcutRow[] }[] {
         { keys: [`${mod}P`], action: "Export & print" },
         { keys: [`${mod}S`], action: "Save canvas file" },
         { keys: [`${mod}O`], action: "Open canvas file" },
+        { keys: [`${mod}K`], action: "Command palette" },
+        { keys: [`${mod}G`], action: "Group" },
+        { keys: [`${mod}⇧G`], action: "Ungroup" },
+        { keys: [`${mod}1`], action: "Zoom to selection" },
+        { keys: [`${mod}⇧0`], action: "Zoom to fit" },
         { keys: [`${mod}F`], action: "Search text" },
         { keys: ["I"], action: "Import image" },
         { keys: ["Drop / paste"], action: "Place an image on the canvas" },

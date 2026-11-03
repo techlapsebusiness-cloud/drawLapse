@@ -7,12 +7,14 @@ import styles from "./chrome.module.css";
 export function Hint({ chrome }: { chrome: Chrome }) {
   const tool = useUI((s) => s.tool);
   const selectMode = useUI((s) => s.selectMode);
+  const recognizeStrokes = useUI((s) => s.recognizeStrokes);
   const [visible, setVisible] = useState(true);
   const [fade, setFade] = useState(false);
+  const base = getToolHint(tool, selectMode, recognizeStrokes);
   const text =
     chrome.anyPointerCoarse && chrome.compact && (tool === "hand" || tool === "select")
-      ? `${getToolHint(tool, selectMode)} · Two fingers undo · three fingers redo`
-      : getToolHint(tool, selectMode);
+      ? `${base} · Two fingers undo · three fingers redo`
+      : base;
 
   useEffect(() => {
     setVisible(true);
@@ -29,7 +31,7 @@ export function Hint({ chrome }: { chrome: Chrome }) {
       window.clearTimeout(hide);
       window.clearTimeout(gone);
     };
-  }, [tool, selectMode, chrome.reduceMotion, chrome.anyPointerCoarse, chrome.compact]);
+  }, [tool, selectMode, recognizeStrokes, chrome.reduceMotion, chrome.anyPointerCoarse, chrome.compact]);
 
   if (!visible) return null;
   return (

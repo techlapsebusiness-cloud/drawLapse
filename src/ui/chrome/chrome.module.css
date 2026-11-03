@@ -232,6 +232,45 @@
   opacity: 0;
 }
 
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bar-height, 0px) + var(--peek-height, 0px) + 44px);
+  transform: translateX(-50%);
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  background: var(--ui);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font: 12px/1.3 ui-sans-serif, system-ui, sans-serif;
+  white-space: nowrap;
+  opacity: 1;
+  transition: opacity 180ms ease-out;
+}
+
+.toast[data-fade="out"] {
+  opacity: 0;
+}
+
+.toastBtn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--ink);
+  cursor: pointer;
+  font: 12px/1 ui-sans-serif, system-ui, sans-serif;
+}
+
+.toastBtn:hover {
+  background: var(--pressed);
+}
+
 .search {
   position: absolute;
   left: 50%;

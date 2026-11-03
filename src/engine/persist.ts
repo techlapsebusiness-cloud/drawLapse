@@ -9,13 +9,14 @@ import {
 import { buildStarterDocument, isLegacyStarter } from "./starter";
 import { resetHistory } from "./history";
 import { adoptIntoFrames } from "./layout";
-import { markCameraChanged, markPaperDirty, markSelectionChanged, markWetDirty, scene } from "./scene";
+import { FutureDocumentError, migrateDocument, SCHEMA_VERSION } from "./migrate";
+import { markCameraChanged, markPaperDirty, markSelectionChanged, markWetDirty, scene, subscribeCamera } from "./scene";
 import { clearPathFocus } from "./pathFocus";
 import type { Camera, Connector, Shape, Stroke } from "./types";
 
 const STARTER_KEY = "ic-starter-seeded";
 
-export const SCHEMA_VERSION = 1;
+export { SCHEMA_VERSION };
 
 export type CanvasDocument = {
   version: number;
@@ -30,9 +31,19 @@ const DB_NAME = "infinite-canvas";
 const STORE = "docs";
 const BLOB_STORE = "images";
 const AUTOSAVE_KEY = "autosave";
-const DB_VERSION = 2;
+const INDEX_KEY = "__index";
+const CURRENT_KEY = "__current";
+const DB_VERSION = 3;
+
+export type DocMeta = {
+  id: string;
+  name: string;
+  updatedAt: number;
+  thumbnail: string | null;
+};
 
 let docName = "untitled";
+let docId = "";
 let dirty = false;
 let persistEpoch = 0;
 const listeners = new Set<() => void>();
@@ -43,6 +54,17 @@ let saving = false;
 let saveAgain = false;
 let lastSaveMs = 0;
 let lifecycleBound = false;
+let autosaveBlock: string | null = null;
+let persistError: string | null = null;
+let persistWarning: string | null = null;
+
+/**
+ * Non-null when the stored document must not be overwritten — currently only when it was
+ * written by a newer build. Cleared by starting a new document.
+ */
+export function getAutosaveBlock(): string | null {
+  return autosaveBlock;
+}
 
 export function getPersistStats(): {
   lastSaveMs: number;
@@ -51,6 +73,29 @@ export function getPersistStats(): {
   dirty: boolean;
 } {
   return { lastSaveMs, saving, idbOpenCount, dirty };
+}
+
+export function getPersistError(): string | null {
+  return persistError;
+}
+
+export function getPersistWarning(): string | null {
+  return persistWarning;
+}
+
+export function getDocId(): string {
+  return docId;
+}
+
+function newDocId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `doc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function setPersistError(message: string | null): void {
+  if (persistError === message) return;
+  persistError = message;
+  bump();
 }
 
 function bump(): void {
@@ -129,14 +174,6 @@ export function applyDocument(doc: CanvasDocument, name?: string): void {
   scene.strokes = Array.isArray(doc.strokes) ? doc.strokes : [];
   scene.shapes = Array.isArray(doc.shapes) ? doc.shapes : [];
   scene.connectors = Array.isArray(doc.connectors) ? doc.connectors : [];
-  for (const connector of scene.connectors) {
-    if ((connector.route as string | undefined) === "orthogonal") connector.route = "z";
-  }
-  for (const shape of scene.shapes) {
-    if (shape.kind === "arrow" && (shape.route as string | undefined) === "orthogonal") {
-      shape.route = "z";
-    }
-  }
   internDocumentImages(scene.shapes);
   pruneImageCache();
   if (doc.camera && Number.isFinite(doc.camera.scale)) {
@@ -232,18 +269,72 @@ async function hydrateImageSrcs(doc: CanvasDocument, db: IDBDatabase): Promise<v
   }
 }
 
+function storeGet<T>(db: IDBDatabase, key: string): Promise<T | null> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readonly");
+    const req = tx.objectStore(STORE).get(key);
+    req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function storePut(db: IDBDatabase, key: string, value: unknown): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function storeDelete(db: IDBDatabase, key: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function readIndex(db: IDBDatabase): Promise<DocMeta[]> {
+  const index = await storeGet<DocMeta[]>(db, INDEX_KEY);
+  return Array.isArray(index) ? index : [];
+}
+
+async function writeIndex(db: IDBDatabase, index: DocMeta[]): Promise<void> {
+  await storePut(db, INDEX_KEY, index);
+}
+
+async function ensureLibrary(db: IDBDatabase): Promise<void> {
+  const current = await storeGet<string>(db, CURRENT_KEY);
+  if (current) return;
+  const legacy = await storeGet<CanvasDocument>(db, AUTOSAVE_KEY);
+  const id = newDocId();
+  if (legacy && (legacy.shapes?.length || legacy.strokes?.length || legacy.connectors?.length)) {
+    await storePut(db, id, legacy);
+    await writeIndex(db, [
+      { id, name: legacy.name || "untitled", updatedAt: Date.now(), thumbnail: null },
+    ]);
+  } else {
+    await writeIndex(db, []);
+  }
+  await storePut(db, CURRENT_KEY, id);
+}
+
 async function idbGet(): Promise<CanvasDocument | null> {
   try {
     const db = await getDb();
-    const doc = await new Promise<CanvasDocument | null>((resolve, reject) => {
-      const tx = db.transaction(STORE, "readonly");
-      const req = tx.objectStore(STORE).get(AUTOSAVE_KEY);
-      req.onsuccess = () => resolve((req.result as CanvasDocument | undefined) ?? null);
-      req.onerror = () => reject(req.error);
-    });
+    await ensureLibrary(db);
+    const current = (await storeGet<string>(db, CURRENT_KEY)) ?? "";
+    docId = current || docId || newDocId();
+    if (!current) await storePut(db, CURRENT_KEY, docId);
+    const doc =
+      (await storeGet<CanvasDocument>(db, docId)) ?? (await storeGet<CanvasDocument>(db, AUTOSAVE_KEY));
     if (doc) await hydrateImageSrcs(doc, db);
+    setPersistError(null);
     return doc;
   } catch {
+    setPersistError("Not saving — storage unavailable");
     return null;
   }
 }
@@ -269,18 +360,66 @@ async function putImageBlobs(db: IDBDatabase, blobs: { id: string; src: string }
   });
 }
 
+async function makeThumbnail(): Promise<string | null> {
+  try {
+    const { rasterizeScene, exportBounds } = await import("./export");
+    const bounds = exportBounds("drawing");
+    const canvas = rasterizeScene(bounds, 0.18, "theme", false);
+    const small = document.createElement("canvas");
+    small.width = 240;
+    small.height = 150;
+    const ctx = small.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#1a1916";
+    ctx.fillRect(0, 0, small.width, small.height);
+    const scale = Math.min(small.width / canvas.width, small.height / canvas.height);
+    const w = canvas.width * scale;
+    const h = canvas.height * scale;
+    ctx.drawImage(canvas, (small.width - w) / 2, (small.height - h) / 2, w, h);
+    return small.toDataURL("image/jpeg", 0.7);
+  } catch {
+    return null;
+  }
+}
+
+async function requestPersist(): Promise<void> {
+  try {
+    await navigator.storage?.persist?.();
+  } catch {
+    /* permission is best-effort */
+  }
+}
+
 async function idbSet(doc: CanvasDocument, blobs: { id: string; src: string }[]): Promise<void> {
   try {
     const db = await getDb();
+    await ensureLibrary(db);
+    if (!docId) {
+      docId = (await storeGet<string>(db, CURRENT_KEY)) || newDocId();
+      await storePut(db, CURRENT_KEY, docId);
+    }
     await putImageBlobs(db, blobs);
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put(doc, AUTOSAVE_KEY);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    /* offline draft is best-effort */
+    await storePut(db, docId, doc);
+    await storePut(db, AUTOSAVE_KEY, doc);
+    const thumb = await makeThumbnail();
+    const index = await readIndex(db);
+    const next: DocMeta = {
+      id: docId,
+      name: doc.name || "untitled",
+      updatedAt: Date.now(),
+      thumbnail: thumb,
+    };
+    const i = index.findIndex((item) => item.id === docId);
+    if (i >= 0) index[i] = next;
+    else index.unshift(next);
+    await writeIndex(db, index);
+    setPersistError(null);
+    persistWarning = null;
+    void requestPersist();
+  } catch (err) {
+    const quota = err instanceof DOMException && err.name === "QuotaExceededError";
+    setPersistError(quota ? "Storage full — export a JSON copy" : "Not saving — storage unavailable");
+    if (quota) persistWarning = "quota";
   }
 }
 
@@ -294,6 +433,7 @@ function autosaveDelay(): number {
 }
 
 export function scheduleAutosave(): void {
+  if (typeof window === "undefined") return;
   ensureLifecycle();
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
@@ -303,6 +443,7 @@ export function scheduleAutosave(): void {
 
 export async function persistAutosave(): Promise<void> {
   ensureLifecycle();
+  if (autosaveBlock) return;
   if (saving) {
     saveAgain = true;
     return;
@@ -335,13 +476,21 @@ export async function persistAutosave(): Promise<void> {
 }
 
 export async function restoreAutosave(): Promise<boolean> {
-  const doc = await idbGet();
-  if (!doc || doc.version !== SCHEMA_VERSION) return false;
-  if (
-    (!doc.strokes || doc.strokes.length === 0) &&
-    (!doc.shapes || doc.shapes.length === 0) &&
-    (!doc.connectors || doc.connectors.length === 0)
-  ) {
+  const stored = await idbGet();
+  if (!stored) return false;
+  let doc: CanvasDocument;
+  try {
+    doc = migrateDocument(stored);
+  } catch (err) {
+    if (err instanceof FutureDocumentError) {
+      // A newer build wrote this. Keep it readable for that build instead of letting the
+      // starter scene autosave over it.
+      autosaveBlock = err.message;
+      bump();
+    }
+    return false;
+  }
+  if (doc.strokes.length === 0 && doc.shapes.length === 0 && doc.connectors.length === 0) {
     return false;
   }
   applyDocument(doc);
@@ -401,10 +550,11 @@ export async function openDocumentFile(): Promise<void> {
     });
   }
   if (!file) return;
-  const parsed = JSON.parse(await file.text()) as CanvasDocument;
-  if (!parsed || typeof parsed !== "object") throw new Error("Not a canvas file");
+  const doc = migrateDocument(JSON.parse(await file.text()));
   const name = file.name.replace(/\.json$/i, "");
-  applyDocument({ ...parsed, version: SCHEMA_VERSION }, name);
+  // Opening a file is a deliberate replacement, so it also clears a future-document block.
+  autosaveBlock = null;
+  applyDocument(doc, name);
   await persistAutosave();
 }
 
@@ -432,6 +582,8 @@ export function seedStarterIfNeeded(): boolean {
 }
 
 export function newDocument(): void {
+  autosaveBlock = null;
+  docId = newDocId();
   applyDocument({
     version: SCHEMA_VERSION,
     name: "untitled",
@@ -442,3 +594,100 @@ export function newDocument(): void {
   });
   void persistAutosave();
 }
+
+export async function listDocuments(): Promise<DocMeta[]> {
+  try {
+    const db = await getDb();
+    await ensureLibrary(db);
+    return readIndex(db);
+  } catch {
+    return [];
+  }
+}
+
+export async function openLibraryDocument(id: string): Promise<boolean> {
+  try {
+    await persistAutosave();
+    const db = await getDb();
+    const doc = await storeGet<CanvasDocument>(db, id);
+    if (!doc) return false;
+    await hydrateImageSrcs(doc, db);
+    docId = id;
+    await storePut(db, CURRENT_KEY, id);
+    autosaveBlock = null;
+    applyDocument(migrateDocument(doc), doc.name);
+    return true;
+  } catch (err) {
+    if (err instanceof FutureDocumentError) {
+      autosaveBlock = err.message;
+      bump();
+    }
+    return false;
+  }
+}
+
+export async function duplicateLibraryDocument(id: string): Promise<string | null> {
+  try {
+    const db = await getDb();
+    const doc = await storeGet<CanvasDocument>(db, id);
+    if (!doc) return null;
+    const copyId = newDocId();
+    const copy = { ...doc, name: `${doc.name || "untitled"} copy` };
+    await storePut(db, copyId, copy);
+    const index = await readIndex(db);
+    const src = index.find((item) => item.id === id);
+    index.unshift({
+      id: copyId,
+      name: copy.name,
+      updatedAt: Date.now(),
+      thumbnail: src?.thumbnail ?? null,
+    });
+    await writeIndex(db, index);
+    bump();
+    return copyId;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteLibraryDocument(id: string): Promise<void> {
+  const db = await getDb();
+  await storeDelete(db, id);
+  const index = (await readIndex(db)).filter((item) => item.id !== id);
+  await writeIndex(db, index);
+  if (docId === id) newDocument();
+  bump();
+}
+
+export async function renameLibraryDocument(id: string, name: string): Promise<void> {
+  const db = await getDb();
+  const index = await readIndex(db);
+  const item = index.find((entry) => entry.id === id);
+  if (item) item.name = name;
+  await writeIndex(db, index);
+  if (id === docId) {
+    docName = name;
+    bump();
+  }
+}
+
+export async function dropImageBlobs(): Promise<void> {
+  try {
+    const db = await getDb();
+    if (!db.objectStoreNames.contains(BLOB_STORE)) return;
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(BLOB_STORE, "readwrite");
+      tx.objectStore(BLOB_STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    persistWarning = null;
+    setPersistError(null);
+  } catch {
+    setPersistError("Could not free image storage");
+  }
+}
+
+subscribeCamera(() => {
+  markDocDirty();
+});
