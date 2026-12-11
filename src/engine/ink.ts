@@ -252,10 +252,14 @@ export function splitStrokeAt(stroke: Stroke, x: number, y: number, extra = 0): 
   if (left.length >= 2) parts.push(left);
   if (right.length >= 2) parts.push(right);
   if (parts.length === 0) return [];
-  return parts.map((points) => ({
+  const next = parts.map((points) => ({
     ...stroke,
     id: newStrokeId(),
     points,
     bbox: computeBbox(points, stroke.size),
   }));
+  // #region agent log
+  fetch("http://127.0.0.1:7492/ingest/a1c36740-69e3-4ac3-bc50-342eb97292c8",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"3bf319"},body:JSON.stringify({sessionId:"3bf319",runId:"pre-fix",hypothesisId:"A",location:"ink.ts:splitStrokeAt",message:"splitStrokeAt ids",data:{originalId:stroke.id,partIds:next.map((p)=>p.id),partCount:next.length,best,pad},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
+  return next;
 }

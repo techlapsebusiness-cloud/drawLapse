@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === "@excalidraw/laser-pointer") {
+      return nextResolve(new URL("./laser-pointer-stub.mjs", import.meta.url).href, context);
+    }
     if (specifier.startsWith(".") && !/\.[cm]?[jt]sx?$|\.json$/i.test(specifier)) {
       const parent = context.parentURL;
       if (parent) {

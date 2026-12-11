@@ -942,7 +942,13 @@ export function pasteItems(items: SceneItem[], dx = 28, dy = 28): boolean {
   const added: SceneItem[] = [];
   const idMap = new Map<string, string>();
   const ids = new Set(items.map((item) => item.value.id));
-  const groupMap = groupIdMap(ids);
+  const groupables = items
+    .filter((item): item is SceneItem & { bucket: "shapes" | "strokes" } => item.bucket === "shapes" || item.bucket === "strokes")
+    .map((item) => item.value);
+  const groupMap = groupIdMap(ids, groupables);
+  // #region agent log
+  fetch("http://127.0.0.1:7492/ingest/a1c36740-69e3-4ac3-bc50-342eb97292c8",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"3bf319"},body:JSON.stringify({sessionId:"3bf319",runId:"pre-fix",hypothesisId:"B",location:"selection.ts:pasteItems",message:"pasteItems remap",data:{payloadCount:items.length,payloadGroupIds:items.map((item)=>"groupIds" in item.value ? item.value.groupIds ?? null : null),groupMapSize:groupMap.size,sceneStillHasPayload:items.some((item)=>scene.shapes.some((s)=>s.id===item.value.id)||scene.strokes.some((s)=>s.id===item.value.id))},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
   for (const item of items) {
     if (item.bucket === "shapes") {
       const copy = cloneShape(item.value, dx, dy);
@@ -1186,6 +1192,9 @@ export function applyStyleToSelection(style: {
     }
   }
   const after = snapshotSelection();
+  // #region agent log
+  fetch("http://127.0.0.1:7492/ingest/a1c36740-69e3-4ac3-bc50-342eb97292c8",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"3bf319"},body:JSON.stringify({sessionId:"3bf319",runId:"pre-fix",hypothesisId:"D",location:"selection.ts:applyStyleToSelection",message:"applyStyle result",data:{style,changed:JSON.stringify(after)!==JSON.stringify(before),selected:scene.selectedIds,after:after.map((item)=>({id:item.value.id,opacity:"opacity" in item.value?item.value.opacity:null,step:"step" in item.value?item.value.step:null,locked:"locked" in item.value?item.value.locked:null,fill:"fill" in item.value?item.value.fill:null}))},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
   if (JSON.stringify(after) === JSON.stringify(before)) {
     if (style.textStyle) {
       markPaperDirty();

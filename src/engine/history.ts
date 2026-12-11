@@ -149,18 +149,57 @@ function cloneItemValue<T>(value: T): T {
   return copy;
 }
 
-function replaceItems(items: SceneItem[]): void {
-  for (const item of items) {
-    if (item.bucket === "shapes") {
-      const i = scene.shapes.findIndex((s) => s.id === item.value.id);
-      if (i >= 0) scene.shapes[i] = cloneItemValue(item.value);
-    } else if (item.bucket === "strokes") {
-      const i = scene.strokes.findIndex((s) => s.id === item.value.id);
-      if (i >= 0) scene.strokes[i] = cloneItemValue(item.value);
-    } else {
-      const i = scene.connectors.findIndex((s) => s.id === item.value.id);
-      if (i >= 0) scene.connectors[i] = cloneItemValue(item.value);
-    }
+function indexOfItem(item: SceneItem): number {
+  if (item.bucket === "shapes") return scene.shapes.findIndex((s) => s.id === item.value.id);
+  if (item.bucket === "strokes") return scene.strokes.findIndex((s) => s.id === item.value.id);
+  return scene.connectors.findIndex((s) => s.id === item.value.id);
+}
+
+function replaceInPlace(item: SceneItem): void {
+  const copy = cloneItemValue(item.value);
+  if (item.bucket === "shapes") {
+    const i = scene.shapes.findIndex((s) => s.id === item.value.id);
+    if (i >= 0) scene.shapes[i] = copy;
+    return;
+  }
+  if (item.bucket === "strokes") {
+    const i = scene.strokes.findIndex((s) => s.id === item.value.id);
+    if (i >= 0) scene.strokes[i] = copy;
+    return;
+  }
+  const i = scene.connectors.findIndex((s) => s.id === item.value.id);
+  if (i >= 0) scene.connectors[i] = copy;
+}
+
+/** Apply a mutate by writing `to`, including when items were replaced with new ids (part-erase). */
+function applyMutate(from: SceneItem[], to: SceneItem[]): void {
+  const fromIds = new Set(from.map((item) => item.value.id));
+  const toIds = new Set(to.map((item) => item.value.id));
+  const insertAt: Record<SceneItem["bucket"], number> = {
+    shapes: Number.POSITIVE_INFINITY,
+    strokes: Number.POSITIVE_INFINITY,
+    connectors: Number.POSITIVE_INFINITY,
+  };
+  for (const item of to) {
+    if (fromIds.has(item.value.id)) replaceInPlace(item);
+  }
+  for (const item of from) {
+    if (toIds.has(item.value.id)) continue;
+    const index = indexOfItem(item);
+    if (index >= 0) insertAt[item.bucket] = Math.min(insertAt[item.bucket], index);
+    removeItem(item);
+  }
+  for (const item of to) {
+    if (fromIds.has(item.value.id)) continue;
+    const at = Number.isFinite(insertAt[item.bucket])
+      ? insertAt[item.bucket]
+      : item.bucket === "shapes"
+        ? scene.shapes.length
+        : item.bucket === "strokes"
+          ? scene.strokes.length
+          : scene.connectors.length;
+    restoreItem(at, { bucket: item.bucket, value: cloneItemValue(item.value) });
+    insertAt[item.bucket] = at + 1;
   }
 }
 
@@ -214,7 +253,7 @@ function applyForward(op: HistoryOp): void {
     return;
   }
   if (op.type === "mutate") {
-    replaceItems(op.after);
+    applyMutate(op.before, op.after);
     return;
   }
   if (op.type === "zorder") {
@@ -244,7 +283,10 @@ function applyInverse(op: HistoryOp): void {
     return;
   }
   if (op.type === "mutate") {
-    replaceItems(op.before);
+    // #region agent log
+    fetch("http://127.0.0.1:7492/ingest/a1c36740-69e3-4ac3-bc50-342eb97292c8",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"3bf319"},body:JSON.stringify({sessionId:"3bf319",runId:"pre-fix",hypothesisId:"A",location:"history.ts:applyInverse",message:"mutate undo replace by id",data:{beforeIds:op.before.map((item)=>item.value.id),afterIds:op.after.map((item)=>item.value.id),sceneStrokeIds:scene.strokes.map((s)=>s.id),sceneShapeIds:scene.shapes.map((s)=>s.id),matchedBefore:op.before.filter((item)=>item.bucket==="strokes"?scene.strokes.some((s)=>s.id===item.value.id):item.bucket==="shapes"?scene.shapes.some((s)=>s.id===item.value.id):scene.connectors.some((c)=>c.id===item.value.id)).length},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+    applyMutate(op.after, op.before);
     return;
   }
   if (op.type === "zorder") {

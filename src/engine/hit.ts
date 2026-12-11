@@ -111,7 +111,12 @@ export function hitTestShapes(shapes: readonly Shape[], x: number, y: number, ex
   const nearby = spatialAt(x, y, Math.max(48, extra * 2));
   for (let i = shapes.length - 1; i >= 0; i--) {
     const shape = shapes[i];
-    if (!shape || isLocked(shape)) continue;
+    if (!shape || isLocked(shape)) {
+      // #region agent log
+      if (shape && isLocked(shape) && hitTestShape(shape, x, y, extra)) fetch("http://127.0.0.1:7492/ingest/a1c36740-69e3-4ac3-bc50-342eb97292c8",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"3bf319"},body:JSON.stringify({sessionId:"3bf319",runId:"pre-fix",hypothesisId:"C",location:"hit.ts:hitTestShapes",message:"skipped locked shape that was under pointer",data:{id:shape.id,x,y},timestamp:Date.now()})}).catch(()=>{});
+      // #endregion
+      continue;
+    }
     if (nearby.size > 0 && !nearby.has(shape.id)) continue;
     if (hitTestShape(shape, x, y, extra)) return i;
   }

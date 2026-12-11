@@ -151,13 +151,18 @@ export function remapGroupIds(item: Groupable, idMap: Map<string, string>): void
 }
 
 /** Fresh ids for every group covering `ids`, for use with `remapGroupIds`. */
-export function groupIdMap(ids: Set<string>): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const item of groupables()) {
+export function groupIdMap(ids: Set<string>, source: readonly (Shape | Stroke)[] = groupables()): Map<string, string> {
+  const counts = new Map<string, number>();
+  for (const item of source) {
     if (!ids.has(item.id)) continue;
-    for (const g of item.groupIds ?? []) {
-      if (!map.has(g)) map.set(g, newStrokeId());
-    }
+    for (const g of item.groupIds ?? []) counts.set(g, (counts.get(g) ?? 0) + 1);
   }
+  const map = new Map<string, string>();
+  for (const [group, n] of counts) {
+    if (n >= 2) map.set(group, newStrokeId());
+  }
+  // #region agent log
+  fetch("http://127.0.0.1:7492/ingest/a1c36740-69e3-4ac3-bc50-342eb97292c8",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"3bf319"},body:JSON.stringify({sessionId:"3bf319",runId:"pre-fix",hypothesisId:"B",location:"groups.ts:groupIdMap",message:"groupIdMap from live scene",data:{wanted:[...ids],sceneIds:groupables().map((item)=>item.id),mapSize:map.size},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
   return map;
 }

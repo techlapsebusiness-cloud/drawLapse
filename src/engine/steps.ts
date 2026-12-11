@@ -23,6 +23,9 @@ export function stepProgress(): number {
 
 export function setStepProgress(next: number): void {
   progress = Math.min(1, Math.max(0, next));
+  // #region agent log
+  fetch("http://127.0.0.1:7492/ingest/a1c36740-69e3-4ac3-bc50-342eb97292c8",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"3bf319"},body:JSON.stringify({sessionId:"3bf319",runId:"pre-fix",hypothesisId:"E",location:"steps.ts:setStepProgress",message:"step progress",data:{progress,max:maxStep()},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
   notify();
   scheduleFrame();
 }
