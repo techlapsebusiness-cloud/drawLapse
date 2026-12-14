@@ -39,6 +39,14 @@ export function toolFromCode(code: string): Tool | null {
   return CODE_TO_TOOL.get(code) ?? null;
 }
 
+/** True when a key should type into a field instead of changing the tool. */
+export function isTypingTarget(node: EventTarget | null | undefined): boolean {
+  if (!node || typeof node !== "object") return false;
+  if ("isContentEditable" in node && Boolean((node as { isContentEditable?: boolean }).isContentEditable)) return true;
+  const tag = "tagName" in node ? String((node as { tagName?: string }).tagName ?? "").toUpperCase() : "";
+  return tag === "INPUT" || tag === "TEXTAREA";
+}
+
 export function flyoutDigitIndex(code: string): number | null {
   if (!/^Digit[0-9]$/.test(code) && !/^Numpad[0-9]$/.test(code)) return null;
   const n = Number(code.slice(-1));

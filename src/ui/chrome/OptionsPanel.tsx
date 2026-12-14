@@ -1,13 +1,15 @@
+import type { ReactNode } from "react";
 import { applyStyleToSelection } from "../../engine/selection";
 import { INK_LINE_LABELS, INK_LINE_STYLES } from "../../engine/inkStyle";
 import { PAPER_THEME_LIST } from "../../engine/theme";
 import { TEXT_SIZE_PRESETS } from "../../engine/text";
 import type { ConnectorRoute, InkLineStyle, TextAlign, TextList, TextStyle } from "../../engine/types";
-import { ARCH_STAMP_GROUPS, NIB_SIZES, SMOOTHNESS_LEVELS, STAMPS, isShapeGroupTool, useUI } from "../store";
+import { NIB_SIZES, SMOOTHNESS_LEVELS, STAMPS, useUI } from "../store";
 import { SelectionBar } from "../SelectionBar";
 import { EndsIcon, LineStyleIcon, RouteIcon, StrokeIcon } from "../icons";
-import { ArchGlyph } from "./ArchGlyph";
-import { inkColors, toolHasInk } from "./tools";
+import { ArchLibrary } from "./ArchLibrary";
+import { panelContext } from "./panelContext";
+import { inkColors } from "./tools";
 import type { Chrome } from "./useChrome";
 import styles from "./chrome.module.css";
 
@@ -24,6 +26,58 @@ function applySize(size: number, setNibSize: (size: number) => void): void {
 function applyLineStyle(style: InkLineStyle, setLineStyle: (style: InkLineStyle) => void): void {
   setLineStyle(style);
   applyStyleToSelection({ lineStyle: style });
+}
+
+function InkControls({
+  color,
+  nibSize,
+  setColor,
+  setNibSize,
+}: {
+  color: string;
+  nibSize: number;
+  setColor: (hex: string) => void;
+  setNibSize: (size: number) => void;
+}) {
+  const colors = inkColors();
+  return (
+    <>
+      <p className={styles.label}>Colour</p>
+      <div className={styles.row} role="group" aria-label="Colors">
+        {colors.map((ink) => (
+          <button
+            key={ink.hex}
+            type="button"
+            className={styles.swatch}
+            style={{ background: ink.hex }}
+            aria-label={ink.label}
+            aria-pressed={color === ink.hex || (ink.hex === "#f0ece4" && color === "#000000")}
+            title={ink.label}
+            onClick={() => applyColor(ink.hex === "#f0ece4" ? "#f0ece4" : ink.hex, setColor)}
+          />
+        ))}
+      </div>
+      <p className={styles.label}>Stroke</p>
+      <div className={styles.row} role="group" aria-label="Stroke width">
+        {NIB_SIZES.map((nib) => (
+          <button
+            key={nib.size}
+            type="button"
+            className={styles.nib}
+            aria-label={nib.label}
+            aria-pressed={nibSize === nib.size}
+            title={nib.label}
+            onClick={() => applySize(nib.size, setNibSize)}
+          >
+            <span
+              className={styles.nibDot}
+              style={{ width: Math.max(4, Math.min(16, nib.size)), height: Math.max(4, Math.min(16, nib.size)) }}
+            />
+          </button>
+        ))}
+      </div>
+    </>
+  );
 }
 
 export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compactSelect: boolean }) {
@@ -59,82 +113,33 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
   const setConnectorDashed = useUI((s) => s.setConnectorDashed);
   const setConnectorEnds = useUI((s) => s.setConnectorEnds);
   const archGroupFilter = useUI((s) => s.archGroupFilter);
-  const colors = inkColors();
-  const showPen = tool === "pen";
-  const showArrow = tool === "arrow";
-  const showText = tool === "text";
-  const showShape = isShapeGroupTool(tool) && tool !== "stamp";
-  const showStamp = tool === "stamp" && drawMode !== "arch";
-  const showInk = toolHasInk(tool) || showPen || showArrow || showText || showShape;
+  const context = panelContext(tool, drawMode);
 
   const applyText = (patch: TextStyle): void => {
     applyStyleToSelection({ textStyle: patch });
   };
 
-  return (
-    <>
-      <div className={styles.mode} role="group" aria-label="Draw mode">
-        <button
-          type="button"
-          className={styles.modeBtn}
-          aria-pressed={drawMode === "sketch"}
-          onClick={() => setDrawMode("sketch")}
-        >
-          Sketch
-        </button>
-        <button
-          type="button"
-          className={styles.modeBtn}
-          aria-pressed={drawMode === "arch"}
-          onClick={() => setDrawMode("arch")}
-        >
-          Arch
-        </button>
-      </div>
+  const ink = <InkControls color={color} nibSize={nibSize} setColor={setColor} setNibSize={setNibSize} />;
 
-      <div id="ink-start" />
-
-      {showInk ? (
+  let body: ReactNode = null;
+  switch (context.kind) {
+    case "archLibrary":
+      body = (
+        <ArchLibrary
+          chrome={chrome}
+          color={color}
+          tool={tool}
+          stamp={stamp}
+          archGroupFilter={archGroupFilter}
+          setStamp={setStamp}
+          setTool={setTool}
+        />
+      );
+      break;
+    case "pencil":
+      body = (
         <>
-          <p className={styles.label}>Colour</p>
-          <div className={styles.row} role="group" aria-label="Colors">
-            {colors.map((ink) => (
-              <button
-                key={ink.hex}
-                type="button"
-                className={styles.swatch}
-                style={{ background: ink.hex }}
-                aria-label={ink.label}
-                aria-pressed={color === ink.hex || (ink.hex === "#f0ece4" && color === "#000000")}
-                title={ink.label}
-                onClick={() => applyColor(ink.hex === "#f0ece4" ? "#f0ece4" : ink.hex, setColor)}
-              />
-            ))}
-          </div>
-          <p className={styles.label}>Stroke</p>
-          <div className={styles.row} role="group" aria-label="Stroke width">
-            {NIB_SIZES.map((nib) => (
-              <button
-                key={nib.size}
-                type="button"
-                className={styles.nib}
-                aria-label={nib.label}
-                aria-pressed={nibSize === nib.size}
-                title={nib.label}
-                onClick={() => applySize(nib.size, setNibSize)}
-              >
-                <span
-                  className={styles.nibDot}
-                  style={{ width: Math.max(4, Math.min(16, nib.size)), height: Math.max(4, Math.min(16, nib.size)) }}
-                />
-              </button>
-            ))}
-          </div>
-        </>
-      ) : null}
-
-      {showPen ? (
-        <>
+          {ink}
           <p className={styles.label}>Line</p>
           <div className={styles.row} role="group" aria-label="Line style">
             {INK_LINE_STYLES.map((style) => (
@@ -200,9 +205,10 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
             </button>
           </div>
         </>
-      ) : null}
-
-      {tool === "eraser" ? (
+      );
+      break;
+    case "eraser":
+      body = (
         <>
           <p className={styles.label}>Eraser</p>
           <div className={styles.row} role="group" aria-label="Eraser mode">
@@ -217,10 +223,12 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
             {eraserMode === "part" ? "Splits a stroke where you drag." : "Removes whole marks, shapes, and arrows."}
           </p>
         </>
-      ) : null}
-
-      {showArrow ? (
+      );
+      break;
+    case "arrow":
+      body = (
         <>
+          {ink}
           <p className={styles.label}>Route</p>
           <div className={styles.row} role="group" aria-label="Route">
             {(["straight", "curve", "z"] as const).map((route: ConnectorRoute) => (
@@ -285,10 +293,12 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
             ))}
           </div>
         </>
-      ) : null}
-
-      {showText ? (
+      );
+      break;
+    case "text":
+      body = (
         <>
+          {ink}
           <p className={styles.label}>Size</p>
           <div className={styles.row} role="group" aria-label="Text size">
             {TEXT_SIZE_PRESETS.map((preset) => (
@@ -331,10 +341,12 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
             ))}
           </div>
         </>
-      ) : null}
-
-      {showShape ? (
+      );
+      break;
+    case "shape":
+      body = (
         <>
+          {ink}
           <p className={styles.label}>Fill</p>
           <div className={styles.row} role="group" aria-label="Fill">
             <button
@@ -372,9 +384,10 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
             </button>
           </div>
         </>
-      ) : null}
-
-      {showStamp ? (
+      );
+      break;
+    case "stamp":
+      body = (
         <>
           <p className={styles.label}>Stamp</p>
           <div className={styles.row} role="group" aria-label="Stamp">
@@ -394,49 +407,52 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
             ))}
           </div>
         </>
-      ) : null}
-
-      {tool === "laser" ? (
-        <p className={styles.hintText}>Hold and drag — the red trail fades, nothing is saved</p>
-      ) : null}
-      {tool === "image" ? (
+      );
+      break;
+    case "laser":
+      body = <p className={styles.hintText}>Hold and drag — the red trail fades, nothing is saved</p>;
+      break;
+    case "image":
+      body = (
         <p className={styles.hintText}>
           {pendingImage ? "Click or drag on the canvas to place it" : "Choose a photo or diagram"}
         </p>
-      ) : null}
+      );
+      break;
+    case "hand":
+    case "select":
+      body = null;
+      break;
+    default: {
+      const unreachable: never = context;
+      body = unreachable;
+    }
+  }
 
-      {drawMode === "arch" ? (
-        <>
-          <p className={styles.hintText}>Click a component, then click once to place it.</p>
-          {(archGroupFilter
-            ? ARCH_STAMP_GROUPS.filter((group) => group.id === archGroupFilter)
-            : ARCH_STAMP_GROUPS
-          ).map((group) => (
-            <div key={group.id} className={styles.group}>
-              <h3>{group.label}</h3>
-              <div className={styles.stampGrid} data-cols={chrome.xl ? "3" : "2"} role="group" aria-label={group.label}>
-                {group.items.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={styles.stamp}
-                    aria-pressed={tool === "stamp" && stamp === item.id}
-                    aria-label={item.label}
-                    onClick={() => {
-                      setStamp(item.id);
-                      setTool("stamp");
-                      applyStyleToSelection({ stamp: item.id });
-                    }}
-                  >
-                    <ArchGlyph kind={item.id} color={color} />
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </>
-      ) : null}
+  return (
+    <>
+      <div className={styles.mode} role="group" aria-label="Draw mode">
+        <button
+          type="button"
+          className={styles.modeBtn}
+          aria-pressed={drawMode === "sketch"}
+          onClick={() => setDrawMode("sketch")}
+        >
+          Sketch
+        </button>
+        <button
+          type="button"
+          className={styles.modeBtn}
+          aria-pressed={drawMode === "arch"}
+          onClick={() => setDrawMode("arch")}
+        >
+          Arch
+        </button>
+      </div>
+
+      <div id="ink-start" />
+
+      <div data-panel-context={context.kind}>{body}</div>
 
       <p className={styles.label}>Paper</p>
       <div className={styles.row} role="group" aria-label="Paper theme">

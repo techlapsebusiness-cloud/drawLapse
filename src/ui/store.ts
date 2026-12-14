@@ -8,7 +8,15 @@ import {
   subscribePathFocus,
 } from "../engine/pathFocus";
 import { markPaperDirty } from "../engine/scene";
-import { ARCH_STAMP_GROUPS, ARCH_STAMPS, SKETCH_STAMPS, isArchStamp, isSketchStamp } from "../engine/stamps";
+import {
+  ARCH_REGISTRY,
+  ARCH_STAMP_GROUPS,
+  ARCH_STAMPS,
+  SKETCH_STAMPS,
+  isArchStamp,
+  isSketchStamp,
+  searchPlaceholder,
+} from "../engine/stamps";
 import {
   persistDrawMode,
   persistPaper,
@@ -159,7 +167,7 @@ export const NIB_SIZES: { size: number; label: string }[] = [
 ];
 
 export const STAMPS = SKETCH_STAMPS;
-export { ARCH_STAMPS, ARCH_STAMP_GROUPS };
+export { ARCH_STAMPS, ARCH_STAMP_GROUPS, ARCH_REGISTRY, searchPlaceholder };
 
 type UIState = {
   tool: Tool;

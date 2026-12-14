@@ -101,7 +101,7 @@ import {
   endLaserTrail,
 } from "./laser";
 import type { Point, SceneItem, ShapeKind, StampKind, Vec2 } from "./types";
-import { flyoutDigitIndex, toolFromCode } from "../shortcuts";
+import { flyoutDigitIndex, isTypingTarget, toolFromCode } from "../shortcuts";
 import { isShapeGroupTool, SELECT_MODES, SHAPE_GROUP, useUI } from "../ui/store";
 
 const PALM_GRACE_MS = 700;
@@ -1841,11 +1841,8 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (
-      event.target instanceof HTMLTextAreaElement ||
-      event.target instanceof HTMLInputElement ||
-      isTextEditing()
-    ) {
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    if (isTypingTarget(event.target) || isTypingTarget(active) || isTextEditing()) {
       if (event.code === "ShiftLeft" || event.code === "ShiftRight") shiftHeld = true;
       if (event.code === "Escape" && event.target instanceof HTMLInputElement) {
         useUI.getState().setSearchOpen(false);

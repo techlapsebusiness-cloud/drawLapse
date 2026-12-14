@@ -1,9 +1,17 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { drawArchIcon } from "../../engine/archIcons";
 import type { StampKind } from "../../engine/types";
 import styles from "./chrome.module.css";
 
-export function ArchGlyph({ kind, color, size = 36 }: { kind: StampKind; color: string; size?: number }) {
+export const ArchGlyph = memo(function ArchGlyph({
+  kind,
+  color,
+  size = 36,
+}: {
+  kind: StampKind;
+  color: string;
+  size?: number;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -24,4 +32,4 @@ export function ArchGlyph({ kind, color, size = 36 }: { kind: StampKind; color: 
     drawArchIcon(ctx, kind, size / 2, size / 2 + 1, size * 0.36, tint);
   }, [kind, color, size]);
   return <canvas ref={ref} className={styles.glyph} width={size} height={size} aria-hidden="true" />;
-}
+});

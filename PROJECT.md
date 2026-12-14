@@ -177,7 +177,7 @@ Hand (H), Select (V or 1), Pencil (P or 7), Text (8), Eraser (E or 0), Shapes fl
 
 Database, Queue, Person, Cloud, Hex.
 
-### Architecture stamps (60+)
+### Architecture stamps (60)
 
 Grouped in the side panel:
 

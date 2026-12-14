@@ -4,13 +4,9 @@ import { apiBase } from "../api";
 import { captureLandingParams } from "../analytics";
 import { AuthModal } from "./AuthModal";
 
+/** `vite dev` opens the canvas without Google sign-in. Production builds still require it. */
 function devBypass(): boolean {
-  if (!import.meta.env.DEV) return false;
-  try {
-    return sessionStorage.getItem("ic-canvas-open") === "1";
-  } catch {
-    return false;
-  }
+  return import.meta.env.DEV;
 }
 
 export function AuthGate({ children }: { children: ReactNode }) {

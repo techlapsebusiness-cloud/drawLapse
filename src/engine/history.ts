@@ -149,6 +149,12 @@ function cloneItemValue<T>(value: T): T {
   return copy;
 }
 
+function cloneSceneItem(item: SceneItem): SceneItem {
+  if (item.bucket === "shapes") return { bucket: "shapes", value: cloneItemValue(item.value) };
+  if (item.bucket === "strokes") return { bucket: "strokes", value: cloneItemValue(item.value) };
+  return { bucket: "connectors", value: cloneItemValue(item.value) };
+}
+
 function indexOfItem(item: SceneItem): number {
   if (item.bucket === "shapes") return scene.shapes.findIndex((s) => s.id === item.value.id);
   if (item.bucket === "strokes") return scene.strokes.findIndex((s) => s.id === item.value.id);
@@ -156,19 +162,19 @@ function indexOfItem(item: SceneItem): number {
 }
 
 function replaceInPlace(item: SceneItem): void {
-  const copy = cloneItemValue(item.value);
-  if (item.bucket === "shapes") {
-    const i = scene.shapes.findIndex((s) => s.id === item.value.id);
-    if (i >= 0) scene.shapes[i] = copy;
+  const copy = cloneSceneItem(item);
+  if (copy.bucket === "shapes") {
+    const i = scene.shapes.findIndex((s) => s.id === copy.value.id);
+    if (i >= 0) scene.shapes[i] = copy.value;
     return;
   }
-  if (item.bucket === "strokes") {
-    const i = scene.strokes.findIndex((s) => s.id === item.value.id);
-    if (i >= 0) scene.strokes[i] = copy;
+  if (copy.bucket === "strokes") {
+    const i = scene.strokes.findIndex((s) => s.id === copy.value.id);
+    if (i >= 0) scene.strokes[i] = copy.value;
     return;
   }
-  const i = scene.connectors.findIndex((s) => s.id === item.value.id);
-  if (i >= 0) scene.connectors[i] = copy;
+  const i = scene.connectors.findIndex((s) => s.id === copy.value.id);
+  if (i >= 0) scene.connectors[i] = copy.value;
 }
 
 /** Apply a mutate by writing `to`, including when items were replaced with new ids (part-erase). */
@@ -198,7 +204,7 @@ function applyMutate(from: SceneItem[], to: SceneItem[]): void {
         : item.bucket === "strokes"
           ? scene.strokes.length
           : scene.connectors.length;
-    restoreItem(at, { bucket: item.bucket, value: cloneItemValue(item.value) });
+    restoreItem(at, cloneSceneItem(item));
     insertAt[item.bucket] = at + 1;
   }
 }
