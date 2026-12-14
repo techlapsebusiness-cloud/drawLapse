@@ -33,7 +33,7 @@ export type Stroke = {
   locked?: boolean;
   /** 0..1. Missing reads as 1. */
   opacity?: number;
-  /** Soft highlighter ink — multiply blend, no recognition. */
+  /** Soft highlighter ink — multiply blend. */
   highlighter?: boolean;
   /** Reveal order for step playback. Missing or 0 = always visible. */
   step?: number;

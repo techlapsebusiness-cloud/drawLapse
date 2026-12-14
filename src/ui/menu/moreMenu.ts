@@ -6,6 +6,7 @@ export type MenuIconId =
   | "focus"
   | "search"
   | "laser"
+  | "settings"
   | "shortcuts"
   | "radial"
   | "redo"
@@ -87,6 +88,7 @@ export const MORE_MENU: readonly MenuRow[] = [
   { kind: "action", id: "search", icon: "search", label: "Find label or note", shortcut: "⌘F" },
   { kind: "action", id: "laser", icon: "laser", label: "Laser pointer", shortcut: "K" },
   { kind: "section", label: "App" },
+  { kind: "action", id: "settings", icon: "settings", label: "Settings" },
   {
     kind: "toggle",
     id: "radial",

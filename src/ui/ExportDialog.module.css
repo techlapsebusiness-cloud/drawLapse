@@ -145,6 +145,19 @@
   min-width: 0;
 }
 
+.settingsRow {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+
+.settingsName {
+  color: var(--ink);
+  font: 13px/1.2 ui-sans-serif, system-ui, sans-serif;
+}
+
 .field legend {
   padding: 0;
   margin-bottom: 6px;
@@ -391,6 +404,10 @@
   .action,
   .primary,
   .tab {
+    min-height: 44px;
+  }
+
+  .settingsRow {
     min-height: 44px;
   }
 

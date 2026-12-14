@@ -156,27 +156,6 @@ export function EndsIcon({ ends }: { ends: "none" | "arrow" | "both" }) {
   );
 }
 
-export function SmoothnessIcon({ level }: { level: 0 | 1 | 2 }) {
-  const d =
-    level === 0
-      ? "M2.5 16.5 7 7.5 11.5 16.5 16 7.5 21.5 16.5"
-      : level === 1
-        ? "M2.5 14.5c4-9 6 9 9 0s5 9 10-1"
-        : "M2.5 12.5c3.5-10 6.5-10 9.5 0s6 10 9.5 0";
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.smoothIcon}>
-      <path
-        d={d}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-        strokeLinecap={level === 0 ? "square" : "round"}
-      />
-    </svg>
-  );
-}
-
 export function LassoIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">

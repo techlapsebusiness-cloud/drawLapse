@@ -16,4 +16,4 @@ The bar sits at the bottom. **Sketch** is the general whiteboard. **Arch** opens
 
 Tools, left to right in spirit: Hand (H), Select (V or 1), Pencil (P or 7), Text (8), Eraser (E or 0), the shapes flyout, Arrow (A or 5), Image (I), Laser pointer (K).
 
-Options for the current tool open on the right — width, smoothness, route, stamp. Press `?` for the shortcut list in the app.
+Options for the current tool open on the right — ink and width for the pencil, route for arrows, stamps in Arch. Press `?` for the shortcut list in the app. Theme, grid, and tilt shading are under More → Settings.

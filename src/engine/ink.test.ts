@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   GAP_INTERPOLATE_PX,
+  MIN_INK_SAMPLE_PX,
+  SAMPLE_DEDUP_PX,
+  coalescedSamples,
   interpolateScreenGaps,
   isAppleTouchDevice,
   isStylusTouch,
   readStylusForce,
   shouldFeedTouchSample,
   shouldSkipDuplicateSample,
-  stabilizerConfig,
 } from "./inkCapture.ts";
 
 test("Apple touch device includes iPad desktop mode", () => {
@@ -55,9 +57,20 @@ test("only stylus (or typeless Pencil) feeds the high-rate path", () => {
   );
 });
 
-test("dedup skips a pointer sample sitting on the last touch sample", () => {
-  assert.equal(shouldSkipDuplicateSample(10, 10, 10.2, 10.1), true);
-  assert.equal(shouldSkipDuplicateSample(10, 10, 12, 10), false);
+test("ink keeps a sample once it is 0.18px from the last one", () => {
+  assert.equal(MIN_INK_SAMPLE_PX, 0.18);
+  assert.equal(SAMPLE_DEDUP_PX, MIN_INK_SAMPLE_PX);
+  assert.equal(shouldSkipDuplicateSample(0, 0, 0.17, 0), true);
+  assert.equal(shouldSkipDuplicateSample(0, 0, 0.18, 0), false);
+});
+
+test("every coalesced sample is returned, not only the last", () => {
+  const first = { id: 1 };
+  const second = { id: 2 };
+  const event = { id: 0, getCoalescedEvents: () => [first, second] };
+  assert.deepEqual(coalescedSamples(event), [first, second]);
+  const lone = { id: 9, getCoalescedEvents: () => [] as { id: number }[] };
+  assert.deepEqual(coalescedSamples(lone), [lone]);
 });
 
 test("large screen gaps insert Catmull-Rom in-betweens", () => {
@@ -68,11 +81,4 @@ test("large screen gaps insert Catmull-Rom in-betweens", () => {
   assert.ok(extras.every((p) => p.sx > 0 && p.sx < 24));
   const tight = interpolateScreenGaps(null, last, { ...next, sx: GAP_INTERPOLATE_PX });
   assert.equal(tight.length, 0);
-});
-
-test("pen One-Euro is gentler than Very smooth at Sharp/Normal", () => {
-  const sharp = stabilizerConfig(0);
-  const very = stabilizerConfig(2);
-  assert.ok(sharp.minCutoff > very.minCutoff);
-  assert.ok(sharp.beta < very.beta);
 });

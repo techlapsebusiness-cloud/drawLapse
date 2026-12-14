@@ -157,9 +157,7 @@ Hand (H), Select (V or 1), Pencil (P or 7), Text (8), Eraser (E or 0), Shapes fl
 
 **Shapes flyout:** Rectangle, Circle, Diamond, Triangle, Cylinder, Note (sticky), Frame (titled region — items inside move with it), Stamp.
 
-**Pencil:** widths Thin / Fine / Regular / Medium / Bold / Extra bold (2–18px). Line solid / dotted / dashed / zigzag / wavy. Smoothness Sharp / Smooth / Very smooth. Pressure and pencil tilt. Optional highlighter (multiply blend). Ink is **not** turned into shapes while drawing.
-
-**Stroke recognition (silent, on by default):** after a pen stroke commits, a closed loop may become a circle, rectangle, cylinder, or polygon; a stroke between two shapes may become a connector. Otherwise it stays freehand ink. Toggle in the side panel. ⌘Z keeps the original ink.
+**Pencil:** one pen. Widths Thin / Fine / Regular / Medium / Bold / Extra bold (2–18px), each shown as a real stroke in the panel. Width follows pressure (with a floor so a light touch still marks), speed, and tilt. Nothing smooths the path, and ink is not turned into shapes. Draw freely — ink is not turned into shapes. A selected stroke can still change line style. Older highlighter strokes still render.
 
 **Arrows / connectors:** bind to shape outlines on click. Routes Straight / Curve / Z. Solid or dashed. Heads End / Both / None. Mid-connector labels. Drag endpoints to rebind. Per-connector flow speed / reverse.
 
@@ -227,7 +225,7 @@ Infinite pan and zoom (about 0.05×–24×). Space to pan. Pinch zoom. Zoom chip
 
 ### Paper
 
-Night (default), Cream, and Paper. Picker is in the side panel.
+Night (default), Cream, and Paper. Choose it in More → Settings, stored as `ic-theme` (a previously saved `ic-paper` value is still read). The same dialog turns the grid and tilt shading on or off. Tilt shading defaults on.
 
 ### Not in the product
 

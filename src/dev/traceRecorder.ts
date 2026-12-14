@@ -46,9 +46,6 @@ function start(): void {
     const t = now();
     if (state.tool !== prev.tool) push({ t, type: "tool", value: state.tool });
     if (state.nibSize !== prev.nibSize) push({ t, type: "option", key: "width", value: state.nibSize });
-    if (state.smoothness !== prev.smoothness) {
-      push({ t, type: "option", key: "smoothness", value: state.smoothness });
-    }
     if (state.lineStyle !== prev.lineStyle) {
       push({ t, type: "option", key: "lineStyle", value: state.lineStyle });
     }

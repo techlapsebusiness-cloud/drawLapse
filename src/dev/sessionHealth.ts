@@ -54,7 +54,7 @@ export function readSessionHealth(): SessionHealth {
   };
 }
 
-/** Budgets from the long-session smoothness plan. */
+/** Budgets for a long drawing session. */
 export function sessionBudgetNotes(h: SessionHealth): string[] {
   const notes: string[] = [];
   if (!h.live && !h.laser && !h.sleeping && !h.hidden) notes.push("rAF should sleep when Live is off");

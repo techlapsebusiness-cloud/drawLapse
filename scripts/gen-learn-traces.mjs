@@ -118,15 +118,6 @@ const traces = {
     { t: 1300, type: "caption", value: "Ink stays ink" },
     { t: 2200, type: "reset" },
   ]),
-  "stroke-recognition": doc([
-    { t: 0, type: "tool", value: "pen" },
-    ...curve(200, 36, (u) => {
-      const a = u * Math.PI * 2;
-      return { x: Math.round(360 + Math.cos(a) * 90), y: Math.round(210 + Math.sin(a) * 90) };
-    }),
-    { t: 1500, type: "caption", value: "A loop becomes a circle" },
-    { t: 2400, type: "reset" },
-  ]),
   shapes: doc([
     { t: 0, type: "tool", value: "rect" },
     ...travel(80, 120, 80, 140, 110),
@@ -204,17 +195,6 @@ const traces = {
       ...curve(272, 14, (u) => ({ x: Math.round(230 + u * 240), y: Math.round(188 + u * 16) })),
       { t: 900, type: "caption", value: "Heads and dashes" },
       { t: 1800, type: "reset" },
-    ],
-    { initialScene: twoBoxes },
-  ),
-  "draw-connector": doc(
-    [
-      { t: 0, type: "tool", value: "pen" },
-      ...travel(80, 230, 188, 230, 188),
-      { t: 320, type: "pointerdown", x: 230, y: 188 },
-      ...curve(352, 16, (u) => ({ x: Math.round(230 + u * 240), y: Math.round(188 + u * 18) })),
-      { t: 1000, type: "caption", value: "Draw between two shapes" },
-      { t: 1900, type: "reset" },
     ],
     { initialScene: twoBoxes },
   ),

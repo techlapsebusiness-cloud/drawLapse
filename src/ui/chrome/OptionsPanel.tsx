@@ -1,12 +1,11 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { paintSizeSample } from "../../engine/inkSample";
 import { applyStyleToSelection } from "../../engine/selection";
-import { INK_LINE_LABELS, INK_LINE_STYLES } from "../../engine/inkStyle";
-import { PAPER_THEME_LIST } from "../../engine/theme";
 import { TEXT_SIZE_PRESETS } from "../../engine/text";
-import type { ConnectorRoute, InkLineStyle, TextAlign, TextList, TextStyle } from "../../engine/types";
-import { NIB_SIZES, SMOOTHNESS_LEVELS, STAMPS, useUI } from "../store";
+import type { ConnectorRoute, TextAlign, TextList, TextStyle } from "../../engine/types";
+import { NIB_SIZES, STAMPS, useUI } from "../store";
 import { SelectionBar } from "../SelectionBar";
-import { EndsIcon, LineStyleIcon, RouteIcon, StrokeIcon } from "../icons";
+import { EndsIcon, RouteIcon, StrokeIcon } from "../icons";
 import { ArchLibrary } from "./ArchLibrary";
 import { panelContext } from "./panelContext";
 import { inkColors } from "./tools";
@@ -23,9 +22,49 @@ function applySize(size: number, setNibSize: (size: number) => void): void {
   applyStyleToSelection({ size });
 }
 
-function applyLineStyle(style: InkLineStyle, setLineStyle: (style: InkLineStyle) => void): void {
-  setLineStyle(style);
-  applyStyleToSelection({ lineStyle: style });
+function SizeSample({
+  size,
+  color,
+  label,
+  pressed,
+  onPick,
+}: {
+  size: number;
+  color: string;
+  label: string;
+  pressed: boolean;
+  onPick: () => void;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const paint = () => {
+      const w = canvas.clientWidth || 180;
+      const h = canvas.clientHeight || 34;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.max(1, Math.floor(w * dpr));
+      canvas.height = Math.max(1, Math.floor(h * dpr));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      paintSizeSample(ctx, size, color, w, h);
+    };
+    paint();
+  }, [size, color]);
+  return (
+    <button
+      type="button"
+      className={styles.sizeRow}
+      aria-label={label}
+      aria-pressed={pressed}
+      title={label}
+      onClick={onPick}
+    >
+      <canvas ref={ref} className={styles.sizeSample} aria-hidden="true" />
+    </button>
+  );
 }
 
 function InkControls({
@@ -33,16 +72,18 @@ function InkControls({
   nibSize,
   setColor,
   setNibSize,
+  samples,
 }: {
   color: string;
   nibSize: number;
   setColor: (hex: string) => void;
   setNibSize: (size: number) => void;
+  samples?: boolean;
 }) {
   const colors = inkColors();
   return (
     <>
-      <p className={styles.label}>Colour</p>
+      <p className={styles.label}>{samples ? "Ink" : "Colour"}</p>
       <div className={styles.row} role="group" aria-label="Colors">
         {colors.map((ink) => (
           <button
@@ -57,25 +98,40 @@ function InkControls({
           />
         ))}
       </div>
-      <p className={styles.label}>Stroke</p>
-      <div className={styles.row} role="group" aria-label="Stroke width">
-        {NIB_SIZES.map((nib) => (
-          <button
-            key={nib.size}
-            type="button"
-            className={styles.nib}
-            aria-label={nib.label}
-            aria-pressed={nibSize === nib.size}
-            title={nib.label}
-            onClick={() => applySize(nib.size, setNibSize)}
-          >
-            <span
-              className={styles.nibDot}
-              style={{ width: Math.max(4, Math.min(16, nib.size)), height: Math.max(4, Math.min(16, nib.size)) }}
+      <p className={styles.label}>{samples ? "Size" : "Stroke"}</p>
+      {samples ? (
+        <div className={styles.sizeList} role="group" aria-label="Stroke width">
+          {NIB_SIZES.map((nib) => (
+            <SizeSample
+              key={nib.size}
+              size={nib.size}
+              color={color}
+              label={nib.label}
+              pressed={nibSize === nib.size}
+              onPick={() => applySize(nib.size, setNibSize)}
             />
-          </button>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <div className={styles.row} role="group" aria-label="Stroke width">
+          {NIB_SIZES.map((nib) => (
+            <button
+              key={nib.size}
+              type="button"
+              className={styles.nib}
+              aria-label={nib.label}
+              aria-pressed={nibSize === nib.size}
+              title={nib.label}
+              onClick={() => applySize(nib.size, setNibSize)}
+            >
+              <span
+                className={styles.nibDot}
+                style={{ width: Math.max(4, Math.min(16, nib.size)), height: Math.max(4, Math.min(16, nib.size)) }}
+              />
+            </button>
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -84,17 +140,9 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
   const tool = useUI((s) => s.tool);
   const color = useUI((s) => s.color);
   const nibSize = useUI((s) => s.nibSize);
-  const smoothness = useUI((s) => s.smoothness);
-  const lineStyle = useUI((s) => s.lineStyle);
   const fill = useUI((s) => s.fill);
-  const recognizeStrokes = useUI((s) => s.recognizeStrokes);
-  const setRecognizeStrokes = useUI((s) => s.setRecognizeStrokes);
-  const highlighter = useUI((s) => s.highlighter);
-  const setHighlighter = useUI((s) => s.setHighlighter);
   const eraserMode = useUI((s) => s.eraserMode);
   const setEraserMode = useUI((s) => s.setEraserMode);
-  const paperTheme = useUI((s) => s.paperTheme);
-  const setPaperTheme = useUI((s) => s.setPaperTheme);
   const drawMode = useUI((s) => s.drawMode);
   const stamp = useUI((s) => s.stamp);
   const pendingImage = useUI((s) => s.pendingImage);
@@ -103,8 +151,6 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
   const connectorEnds = useUI((s) => s.connectorEnds);
   const setColor = useUI((s) => s.setColor);
   const setNibSize = useUI((s) => s.setNibSize);
-  const setSmoothness = useUI((s) => s.setSmoothness);
-  const setLineStyle = useUI((s) => s.setLineStyle);
   const setFill = useUI((s) => s.setFill);
   const setStamp = useUI((s) => s.setStamp);
   const setTool = useUI((s) => s.setTool);
@@ -120,6 +166,7 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
   };
 
   const ink = <InkControls color={color} nibSize={nibSize} setColor={setColor} setNibSize={setNibSize} />;
+  const pen = <InkControls color={color} nibSize={nibSize} setColor={setColor} setNibSize={setNibSize} samples />;
 
   let body: ReactNode = null;
   switch (context.kind) {
@@ -137,75 +184,7 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
       );
       break;
     case "pencil":
-      body = (
-        <>
-          {ink}
-          <p className={styles.label}>Line</p>
-          <div className={styles.row} role="group" aria-label="Line style">
-            {INK_LINE_STYLES.map((style) => (
-              <button
-                key={style}
-                type="button"
-                className={styles.nib}
-                aria-label={INK_LINE_LABELS[style]}
-                aria-pressed={lineStyle === style}
-                title={INK_LINE_LABELS[style]}
-                onClick={() => applyLineStyle(style, setLineStyle)}
-              >
-                <LineStyleIcon style={style} />
-              </button>
-            ))}
-          </div>
-          <p className={styles.label}>Smoothness</p>
-          <div className={styles.row} role="group" aria-label="Smoothness">
-            {SMOOTHNESS_LEVELS.map((level) => (
-              <button
-                key={level.value}
-                type="button"
-                className={styles.seg}
-                aria-pressed={smoothness === level.value}
-                title={level.label}
-                onClick={() => setSmoothness(level.value)}
-              >
-                {level.short}
-              </button>
-            ))}
-          </div>
-          <p className={styles.label}>Shapes from ink</p>
-          <div className={styles.row} role="group" aria-label="Shapes from ink">
-            <button
-              type="button"
-              className={styles.seg}
-              aria-pressed={!recognizeStrokes}
-              onClick={() => setRecognizeStrokes(false)}
-            >
-              Off
-            </button>
-            <button
-              type="button"
-              className={styles.seg}
-              aria-pressed={recognizeStrokes}
-              onClick={() => setRecognizeStrokes(true)}
-            >
-              On
-            </button>
-          </div>
-          <p className={styles.hintText}>
-            {recognizeStrokes
-              ? "Closed loops become shapes; strokes between shapes become connectors."
-              : "Draw freely — ink is not turned into shapes"}
-          </p>
-          <p className={styles.label}>Highlighter</p>
-          <div className={styles.row} role="group" aria-label="Highlighter">
-            <button type="button" className={styles.seg} aria-pressed={!highlighter} onClick={() => setHighlighter(false)}>
-              Pen
-            </button>
-            <button type="button" className={styles.seg} aria-pressed={highlighter} onClick={() => setHighlighter(true)}>
-              Marker
-            </button>
-          </div>
-        </>
-      );
+      body = pen;
       break;
     case "eraser":
       body = (
@@ -453,21 +432,6 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
       <div id="ink-start" />
 
       <div data-panel-context={context.kind}>{body}</div>
-
-      <p className={styles.label}>Paper</p>
-      <div className={styles.row} role="group" aria-label="Paper theme">
-        {PAPER_THEME_LIST.map((theme) => (
-          <button
-            key={theme.id}
-            type="button"
-            className={styles.seg}
-            aria-pressed={paperTheme === theme.id}
-            onClick={() => setPaperTheme(theme.id)}
-          >
-            {theme.label}
-          </button>
-        ))}
-      </div>
 
       {compactSelect ? <SelectionBar floating={false} /> : null}
     </>

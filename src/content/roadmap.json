@@ -23,12 +23,7 @@
         {
           "title": "Connectors",
           "detail": "Bind to shapes on click. Straight, Curve, and Z routes. Draggable endpoints that rebind. Mid-connector labels.",
-          "learn": "draw-connector"
-        },
-        {
-          "title": "Stroke recognition",
-          "detail": "After a stroke commits, a closed loop may become a shape; a stroke between shapes may become a connector. Toggle in the side panel.",
-          "learn": "stroke-recognition"
+          "learn": "arrows-bind"
         },
         {
           "title": "Canvas editing",

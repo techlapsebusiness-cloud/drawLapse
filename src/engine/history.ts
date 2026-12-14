@@ -33,20 +33,6 @@ export function pushOp(op: HistoryOp): void {
   markDocDirty();
 }
 
-/**
- * Swap the newest undo entry for `op` without growing the stack. Used when an action
- * rewrites the result it just committed (stroke recognition revert) so the pair reads
- * as one step to the user.
- */
-export function replaceLastOp(op: HistoryOp): boolean {
-  if (undoStack.length === 0) return false;
-  undoStack[undoStack.length - 1] = op;
-  redoStack.length = 0;
-  bumpHistory();
-  markDocDirty();
-  return true;
-}
-
 export function undoDepth(): number {
   return undoStack.length;
 }

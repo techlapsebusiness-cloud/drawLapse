@@ -29,7 +29,6 @@ export async function applyTraceEvent(event: TraceEvent): Promise<void> {
     if (Number.isFinite(size)) ui.setNibSize(size);
     return;
   }
-  if (event.key === "smoothness") ui.setSmoothness(Number(event.value) as 0 | 1 | 2);
   if (event.key === "lineStyle") {
     const value = String(event.value);
     if (value === "solid" || value === "dotted" || value === "dashed" || value === "zigzag" || value === "wavy") {

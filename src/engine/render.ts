@@ -30,6 +30,7 @@ import {
   textWrapWidth,
 } from "./text";
 import { freehandInput } from "./ink";
+import { penStrokeOptions, predictedTipPoints, pressureCurve } from "./pen";
 import { lineStyleOf, polylineArcLength, styledInkPaths } from "./inkStyle";
 import { drawArchCard, drawArchIcon } from "./archIcons";
 import { arrowShapePath, connectorBbox, connectorMid, connectorPath, migrateRoute, pruneConnectorCache } from "./connectors";
@@ -41,36 +42,10 @@ import { bindLiveVisibility, drawLive, liveHasWork } from "./live";
 import { markFromStroke, strokeWeight } from "./mark";
 import { DPR_MAX, GRID_HIDE_ZOOM, GRID_SPACING } from "./types";
 import type { ArrowEnd, Camera, Connector, Point, Shape, StampKind, Stroke, TextStyle, Vec2 } from "./types";
-import { useUI, type Smoothness } from "../ui/store";
-
-const SMOOTHNESS_OPTS: Record<
-  Smoothness,
-  { smoothing: number; streamline: number }
-> = {
-  0: { smoothing: 0.32, streamline: 0.22 },
-  1: { smoothing: 0.42, streamline: 0.28 },
-  2: { smoothing: 0.62, streamline: 0.42 },
-};
+import { useUI } from "../ui/store";
 
 function polylineLength(points: readonly Point[]): number {
   return polylineArcLength(points);
-}
-
-function strokeOptions(size: number, length: number, taperStart: boolean, taperEnd: boolean) {
-  const level = useUI.getState().smoothness;
-  const { smoothing, streamline } = SMOOTHNESS_OPTS[level];
-  const taperLimit = Math.max(0, length * 0.4);
-  return {
-    size,
-    thinning: 0.62,
-    smoothing,
-    streamline,
-    easing: (t: number) => t,
-    start: { taper: taperStart ? Math.min(6, taperLimit) : 0, cap: true },
-    end: { taper: taperEnd ? Math.min(14, taperLimit) : 0, cap: true },
-    simulatePressure: false,
-    last: true,
-  };
 }
 
 let paper: HTMLCanvasElement | null = null;
@@ -357,9 +332,12 @@ function drawWet(): void {
   applyWorldTransform(ctx);
   const stroke = scene.wetStroke;
   if (stroke) {
-    const predicted = scene.wetPredicted;
     drawStroke(ctx, stroke, false);
-    const tip = predicted[predicted.length - 1] ?? stroke.points[stroke.points.length - 1];
+    const predicted = predictedTipPoints(stroke.points, scene.wetPredicted);
+    if (predicted) {
+      drawStroke(ctx, { ...stroke, id: `${stroke.id}:tip`, points: predicted }, false);
+    }
+    const tip = predicted?.[predicted.length - 1] ?? stroke.points[stroke.points.length - 1];
     if (tip) drawNibTip(ctx, tip, stroke.size, stroke.color);
   }
   if (scene.draftBind) drawDraftBind(ctx);
@@ -475,6 +453,27 @@ function drawGrid(
   }
 }
 
+/** Paint one committed stroke onto paper. Does not clear or redraw the rest of the scene. */
+export function paintCommittedStroke(stroke: Stroke): void {
+  const ctx = paperCtx;
+  if (!ctx) return;
+  ctx.save();
+  applyWorldTransform(ctx);
+  drawStroke(ctx, stroke, true);
+  ctx.restore();
+}
+
+/** Drop the wet layer now, so it cannot clear a frame before the stroke is on paper. */
+export function clearWetCanvas(): void {
+  scene.wetDirty = false;
+  const ctx = wetCtx;
+  if (!ctx || !wet) return;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, wet.width, wet.height);
+  ctx.restore();
+}
+
 export function drawStroke(
   ctx: CanvasRenderingContext2D,
   stroke: Stroke,
@@ -498,7 +497,7 @@ export function drawStroke(
 }
 
 function drawInkDot(ctx: CanvasRenderingContext2D, stroke: Stroke, tip: Point): void {
-  const press = Number.isFinite(tip.p) && tip.p > 0.05 ? tip.p : 0.55;
+  const press = pressureCurve(tip.p);
   const radius = Math.max(0.85, (stroke.size / 2) * (0.62 + 0.5 * press));
   ctx.fillStyle = stroke.color;
   ctx.beginPath();
@@ -506,9 +505,10 @@ function drawInkDot(ctx: CanvasRenderingContext2D, stroke: Stroke, tip: Point): 
   ctx.fill();
 }
 
-function strokeOutlineKey(stroke: Stroke, smoothness: number): string {
+function strokeOutlineKey(stroke: Stroke): string {
   const [a, b, c, d] = stroke.bbox;
-  return `${smoothness}|${stroke.size}|${stroke.color}|${lineStyleOf(stroke)}|${stroke.points.length}|${a.toFixed(1)}|${b.toFixed(1)}|${c.toFixed(1)}|${d.toFixed(1)}|${stroke.rotation ?? 0}`;
+  const tilt = useUI.getState().tiltShading ? 1 : 0;
+  return `${stroke.size}|${stroke.color}|${lineStyleOf(stroke)}|${tilt}|${stroke.points.length}|${a.toFixed(1)}|${b.toFixed(1)}|${c.toFixed(1)}|${d.toFixed(1)}|${stroke.rotation ?? 0}`;
 }
 
 function outlineToPath(outline: number[][]): Path2D {
@@ -545,6 +545,7 @@ function buildStrokePath(stroke: Stroke): Path2D | null {
   const path = new Path2D();
   let added = 0;
   const n = styled.polylines.length;
+  const tiltShading = useUI.getState().tiltShading;
   for (let i = 0; i < n; i++) {
     const poly = styled.polylines[i];
     if (!poly || poly.length < 2) continue;
@@ -552,7 +553,7 @@ function buildStrokePath(stroke: Stroke): Path2D | null {
     if (len < 0.5) continue;
     const taperStart = i === 0 && styled.firstTaper;
     const taperEnd = i === n - 1 && styled.lastTaper;
-    const outline = getStroke(freehandInput(poly), strokeOptions(stroke.size, len, taperStart, taperEnd));
+    const outline = getStroke(freehandInput(poly, tiltShading), penStrokeOptions(stroke.size, len, taperStart, taperEnd));
     if (outline.length < 3) continue;
     path.addPath(outlineToPath(outline));
     added += 1;
@@ -577,8 +578,7 @@ function drawStrokeRaw(
   }
 
   if (finished) {
-    const smoothness = useUI.getState().smoothness;
-    const key = strokeOutlineKey(stroke, smoothness);
+    const key = strokeOutlineKey(stroke);
     const hit = strokeOutlineCache.get(stroke.id);
     if (hit && hit.key === key) {
       ctx.fillStyle = stroke.color;

@@ -72,11 +72,7 @@ export function toolTitle(id: Tool): string {
   return `${item.label} — ${item.hint}`;
 }
 
-export function getToolHint(
-  tool: Tool,
-  selectMode: SelectMode = "box",
-  recognizeStrokes = false,
-): string {
+export function getToolHint(tool: Tool, selectMode: SelectMode = "box"): string {
   switch (tool) {
     case "hand":
       return `Drag to pan · pinch or ${modKey()}-scroll to zoom`;
@@ -85,9 +81,7 @@ export function getToolHint(
         ? "Draw a loop to select · click to pick · Shift adds"
         : "Click to select · drag to move · circle handle to rotate · Shift snaps 15°";
     case "pen":
-      return recognizeStrokes
-        ? "Draw freely — closed loops become shapes · Marker mode in the side panel"
-        : "Draw freely — ink is not turned into shapes · Marker mode in the side panel";
+      return "Draw freely — ink is not turned into shapes";
     case "eraser":
       return "Drag over marks to remove them · Object or Part in the side panel";
     case "circle":

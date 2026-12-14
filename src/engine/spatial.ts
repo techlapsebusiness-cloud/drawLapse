@@ -44,6 +44,12 @@ function insert(id: string, bbox: BBox): void {
   }
 }
 
+/** Add one committed item without rebuilding the index. A stale index rebuilds on the next query. */
+export function spatialInsertBox(id: string, bbox: BBox): void {
+  if (stale) return;
+  insert(id, bbox);
+}
+
 export function spatialClear(): void {
   cells.clear();
   boxes.clear();

@@ -10,6 +10,7 @@ import { CommandPalette } from "./ui/CommandPalette";
 import { ContextMenu } from "./ui/ContextMenu";
 import { DocumentsSheet } from "./ui/DocumentsSheet";
 import { ExportDialog } from "./ui/ExportDialog";
+import { SettingsDialog } from "./ui/SettingsDialog";
 import { Minimap } from "./ui/Minimap";
 import { ShortcutsModal } from "./ui/ShortcutsModal";
 import { StepsPanel } from "./ui/StepsPanel";
@@ -154,6 +155,7 @@ export default function App() {
       <Minimap />
       <AccountSheet />
       <ExportDialog />
+      <SettingsDialog />
       <ShortcutsModal />
       {import.meta.env.DEV ? <PerfHud /> : null}
       {splash !== "gone" ? <BootSplash leaving={splash === "out"} /> : null}

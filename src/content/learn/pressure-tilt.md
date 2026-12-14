@@ -13,10 +13,12 @@ shortcuts: ["P"]
 next: ink-stays-ink
 ---
 
-On a pen display or tablet, pressure changes the stroke width as you draw. Press harder for a thicker mark; ease off to taper.
+On a pen display or tablet, pressure changes the stroke width as you draw. Press harder for a thicker mark; ease off and the line thins, down to a floor so a light touch still marks. A faster stroke thins as well.
 
-Tilt is read from the stylus when the browser reports it. A mouse or trackpad still draws — you just get a steady width.
+Tilt widens the mark as the pen lies down. Safari reports altitude and azimuth; other browsers report tilt. Either one is enough. Turn tilt shading off in More → Settings if you want pressure and speed only.
 
-Apple Pencil on Safari is sampled from the stylus touch path (not only pointer events), so solid ink and the five line styles stay smooth instead of turning into a polyline.
+A mouse or trackpad still draws — you just get a steady width.
+
+Apple Pencil on Safari is sampled from the stylus touch path (not only pointer events). The points are the samples. Nothing smooths them.
 
 The ink is the same pencil tool. Nothing about pressure turns the stroke into a shape.

@@ -21,7 +21,9 @@ export type ScreenInk = {
 
 export type SampleSource = "pointer" | "touch" | "raw";
 
-export const SAMPLE_DEDUP_PX = 0.4;
+/** Screen-pixel gap below which a sample is a duplicate. Larger gaps are handwriting. */
+export const MIN_INK_SAMPLE_PX = 0.18;
+export const SAMPLE_DEDUP_PX = MIN_INK_SAMPLE_PX;
 export const GAP_INTERPOLATE_PX = 8;
 
 export function isAppleTouchDevice(nav?: NavigatorLike): boolean {
@@ -48,6 +50,15 @@ export function shouldFeedTouchSample(
 export function readStylusForce(force: number | undefined): number {
   if (force === undefined || !Number.isFinite(force) || force === 0) return 0.5;
   return Math.min(1, Math.max(0.02, force));
+}
+
+/** Every coalesced sample, or the event itself when the browser returns none. */
+export function coalescedSamples<T extends { getCoalescedEvents?: () => readonly T[] }>(event: T): readonly T[] {
+  if (typeof event.getCoalescedEvents === "function") {
+    const samples = event.getCoalescedEvents();
+    if (samples.length > 0) return samples;
+  }
+  return [event];
 }
 
 export function shouldSkipDuplicateSample(
@@ -99,9 +110,4 @@ export function interpolateScreenGaps(
     });
   }
   return out;
-}
-
-export function stabilizerConfig(smoothness: 0 | 1 | 2): { minCutoff: number; beta: number } {
-  if (smoothness === 2) return { minCutoff: 1.2, beta: 0.016 };
-  return { minCutoff: 2.4, beta: 0.007 };
 }

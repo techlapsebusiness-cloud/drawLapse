@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { spatialAt, spatialQuery, spatialRebuild } from "./spatial.ts";
+import { spatialAt, spatialInsertBox, spatialQuery, spatialRebuild } from "./spatial.ts";
 import { hitTestShapes } from "./hit.ts";
 import { scene } from "./scene.ts";
 import type { RectShape } from "./types.ts";
@@ -19,6 +19,16 @@ test("spatial query matches a brute-force bbox filter", () => {
   const brute = scene.shapes.filter((s) => s.bbox[2] >= view[0] && s.bbox[0] <= view[2] && s.bbox[3] >= view[1] && s.bbox[1] <= view[3]);
   assert.equal(ids.size, brute.length);
   for (const shape of brute) assert.ok(ids.has(shape.id));
+});
+
+test("a committed stroke joins the index without a rebuild", () => {
+  scene.shapes = [];
+  scene.strokes = [];
+  scene.connectors = [];
+  spatialRebuild();
+  spatialInsertBox("stroke-new", [100, 100, 140, 108]);
+  const ids = spatialAt(120, 104, 4);
+  assert.ok(ids.has("stroke-new"));
 });
 
 test("a point query returns the same top-most shape as linear hit testing", () => {

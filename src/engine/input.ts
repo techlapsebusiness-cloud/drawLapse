@@ -1,13 +1,14 @@
 import { clampZoom, panBy, toWorld, zoomAt } from "./camera";
 import { noteInteraction } from "./frame";
 import { arrowMinWorld, placeBoxFor } from "./placeSize";
-import { applyRedo, applyUndo, noteRecognition } from "./commands";
+import { applyRedo, applyUndo } from "./commands";
 import { pushOp } from "./history";
 import { hitTestConnectors, hitTestShapes, hitTestStrokes } from "./hit";
-import { attachPoint, classifyStroke, pointHitsShape, resolveBindEnd } from "./recognize";
+import { attachPoint, pointHitsShape, resolveBindEnd } from "./recognize";
 import { normalizeAngle, polylineLength, snapAngle, unwrapAngle } from "./geom";
 import { strokeBboxPad } from "./inkStyle";
-import { getViewportSize } from "./render";
+import { clearWetCanvas, getViewportSize, paintCommittedStroke } from "./render";
+import { spatialInsertBox } from "./spatial";
 import { isLocked } from "./element";
 import { splitStrokeAt } from "./ink";
 import { adoptIntoFrames, bringForward, sendBack, zoomToSelection } from "./layout";
@@ -80,7 +81,8 @@ import {
 } from "./images";
 import { createShapeFromBox, isShapeTool } from "./shapes";
 import {
-  OneEuro2D,
+  MIN_INK_SAMPLE_PX,
+  coalescedSamples,
   interpolateScreenGaps,
   isAppleTouchDevice,
   predictedEvents,
@@ -88,8 +90,6 @@ import {
   sampleFromTouch,
   shouldFeedTouchSample,
   shouldSkipDuplicateSample,
-  simplifyStrokePoints,
-  stabilizerConfig,
   type SampleSource,
   type StylusTouchLike,
 } from "./ink";
@@ -252,14 +252,6 @@ function firstTwo(pointers: Map<number, Tracked>): [Tracked, Tracked] | null {
   return [a, b];
 }
 
-function coalescedSamples(event: PointerEvent): PointerEvent[] {
-  if (typeof event.getCoalescedEvents === "function") {
-    const samples = event.getCoalescedEvents();
-    if (samples.length > 0) return samples;
-  }
-  return [event];
-}
-
 function hardwareErase(event: PointerEvent): boolean {
   if (event.pointerType !== "pen") return false;
   return (
@@ -326,7 +318,6 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   let ignoreTextUntil = 0;
   /** First click of the two-click arrow. `bind` is set when it landed on a shape. */
   let arrowStart: { x: number; y: number; bind: { id: string; point: Vec2 } | null } | null = null;
-  const stabilizer = new OneEuro2D();
   let longPressTimer = 0;
   let longPressOrigin: { x: number; y: number } | null = null;
 
@@ -451,7 +442,6 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     sx: number,
     sy: number,
     source: SampleSource,
-    isPen: boolean,
   ): void => {
     if (gesture.kind !== "draw") return;
     if (!scene.wetStroke) return;
@@ -463,7 +453,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       return;
     }
     const hasPoints = scene.wetStroke.points.length > 0;
-    if (hasPoints && Math.hypot(sx - gesture.lastSx, sy - gesture.lastSy) < minSamplePx()) {
+    if (hasPoints && Math.hypot(sx - gesture.lastSx, sy - gesture.lastSy) < MIN_INK_SAMPLE_PX) {
       return;
     }
 
@@ -492,22 +482,8 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
         )
       : [];
 
-    const level = useUI.getState().smoothness;
-    const useEuro = isPen || level === 2;
-    if (useEuro) {
-      const cfg = stabilizerConfig(level);
-      stabilizer.configure(cfg.minCutoff, cfg.beta);
-    }
-
     const pushWorld = (wx: number, wy: number, sample: Point): void => {
-      let x = wx;
-      let y = wy;
-      if (useEuro) {
-        const filtered = stabilizer.filter(x, y, sample.t ?? performance.now());
-        x = filtered.x;
-        y = filtered.y;
-      }
-      scene.wetStroke?.points.push({ ...sample, x, y });
+      scene.wetStroke?.points.push({ ...sample, x: wx, y: wy });
     };
 
     for (const extra of extras) {
@@ -538,10 +514,9 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   };
 
   const appendPointerSamples = (event: PointerEvent, source: SampleSource): void => {
-    const isPen = event.pointerType === "pen";
     for (const sample of coalescedSamples(event)) {
       const p = localPoint(el, sample);
-      appendDrawSample(sampleFromPointer(sample, p.x, p.y), p.x, p.y, source, isPen);
+      appendDrawSample(sampleFromPointer(sample, p.x, p.y), p.x, p.y, source);
     }
   };
 
@@ -561,18 +536,14 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     screen: { x: number; y: number },
     pointerId: number,
     source: SampleSource,
-    isPen: boolean,
   ): void => {
     const ui = useUI.getState();
-    stabilizer.reset();
     scene.wetPredicted = [];
     scene.wetStroke = {
       id: newStrokeId(),
       color: ui.color,
-      size: ui.highlighter ? Math.max(ui.nibSize, 12) : ui.nibSize,
+      size: ui.nibSize,
       lineStyle: ui.lineStyle,
-      highlighter: ui.highlighter || undefined,
-      opacity: ui.highlighter ? 0.35 : undefined,
       points: [],
       bbox: [0, 0, 0, 0],
     };
@@ -586,39 +557,27 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       lastAlt: point.alt,
       lastAz: point.az,
     };
-    appendDrawSample(point, screen.x, screen.y, source, isPen);
+    appendDrawSample(point, screen.x, screen.y, source);
   };
 
   const commitDraw = (): void => {
     const wet = scene.wetStroke;
-    scene.wetStroke = null;
-    scene.wetPredicted = [];
-    markWetDirty();
     if (!wet || wet.points.length === 0) {
+      scene.wetStroke = null;
+      scene.wetPredicted = [];
+      clearWetCanvas();
       gesture = { kind: "idle" };
       return;
     }
     wet.bbox = computeBbox(wet.points, strokeBboxPad(wet));
     const ui = useUI.getState();
-    if (ui.highlighter) {
-      wet.highlighter = true;
-      wet.opacity = wet.opacity ?? 0.35;
-    }
-    const item = ui.recognizeStrokes && !wet.highlighter
-      ? classifyStroke(wet, scene.shapes)
-      : ({ bucket: "strokes", value: wet } as const);
-    if (item.bucket === "strokes") {
-      item.value.points = simplifyStrokePoints(item.value.points);
-      item.value.bbox = computeBbox(item.value.points, strokeBboxPad(item.value));
-      scene.strokes.push(item.value);
-    } else if (item.bucket === "shapes") scene.shapes.push(item.value);
-    else scene.connectors.push(item.value);
-    pushOp({ type: "add", item });
-    if (item.bucket !== "strokes") {
-      noteRecognition(wet, item);
-      ui.noteShaped(item.bucket === "connectors" ? "connector" : item.value.kind);
-    }
-    markPaperDirty();
+    scene.strokes.push(wet);
+    spatialInsertBox(wet.id, wet.bbox);
+    paintCommittedStroke(wet);
+    scene.wetStroke = null;
+    scene.wetPredicted = [];
+    clearWetCanvas();
+    pushOp({ type: "add", item: { bucket: "strokes", value: wet } });
     ui.noteSessionStroke();
     gesture = { kind: "idle" };
   };
@@ -1540,13 +1499,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       return;
     }
 
-    startDraw(
-      sampleFromPointer(event, screen.x, screen.y),
-      screen,
-      event.pointerId,
-      "pointer",
-      event.pointerType === "pen",
-    );
+    startDraw(sampleFromPointer(event, screen.x, screen.y), screen, event.pointerId, "pointer");
   };
 
   const onPointerMove = (event: PointerEvent): void => {
@@ -1955,6 +1908,14 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       return;
     }
 
+    if (useUI.getState().settingsOpen) {
+      if (event.code === "Escape") {
+        event.preventDefault();
+        useUI.getState().setSettingsOpen(false);
+      }
+      return;
+    }
+
     if (useUI.getState().helpOpen) {
       if (event.code === "Escape" || event.key === "?" || (event.shiftKey && event.code === "Slash" && !meta)) {
         event.preventDefault();
@@ -2231,12 +2192,12 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       stylusTouchIds.add(touch.identifier);
       penDown = true;
       if (gesture.kind === "idle" && useUI.getState().tool === "pen") {
-        startDraw(point, screen, -(touch.identifier + 1), "touch", true);
+        startDraw(point, screen, -(touch.identifier + 1), "touch");
         return;
       }
     }
     if (phase === "end") stylusTouchIds.delete(touch.identifier);
-    if (gesture.kind === "draw") appendDrawSample(point, screen.x, screen.y, "touch", true);
+    if (gesture.kind === "draw") appendDrawSample(point, screen.x, screen.y, "touch");
   };
 
   const onTouchStart = (event: TouchEvent): void => {

@@ -10,7 +10,7 @@ demo:
   poster: /learn/posters/night.svg
   alt: "A dashed two-headed connector between two boxes"
 shortcuts: ["A"]
-next: draw-connector
+next: arch-mode
 ---
 
 Heads are End, Both, or None. Stroke is solid or dashed. Both live in the options panel for the Arrow tool.

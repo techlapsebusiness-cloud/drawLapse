@@ -112,9 +112,9 @@ export const PAPER_THEMES: Record<PaperTheme, PaperPalette> = {
 };
 
 export const PAPER_THEME_LIST: { id: PaperTheme; label: string }[] = [
+  { id: "night", label: "Night" },
   { id: "cream", label: "Cream" },
   { id: "paper", label: "Paper" },
-  { id: "night", label: "Night" },
 ];
 
 export const SLOP_OPTS: Record<Sloppiness, { roughness: number; bowing: number }> = {
@@ -132,19 +132,23 @@ export function seedFromId(id: string): number {
   return hash >>> 0;
 }
 
-export function readStoredPaper(): PaperTheme {
+function storedTheme(key: string): PaperTheme | null {
   try {
-    const value = localStorage.getItem("ic-paper");
+    const value = localStorage.getItem(key);
     if (value === "cream" || value === "paper" || value === "night") return value;
   } catch {
     /* ignore */
   }
-  return "night";
+  return null;
+}
+
+export function readStoredPaper(): PaperTheme {
+  return storedTheme("ic-theme") ?? storedTheme("ic-paper") ?? "night";
 }
 
 export function persistPaper(paper: PaperTheme): void {
   try {
-    localStorage.setItem("ic-paper", paper);
+    localStorage.setItem("ic-theme", paper);
   } catch {
     /* ignore */
   }

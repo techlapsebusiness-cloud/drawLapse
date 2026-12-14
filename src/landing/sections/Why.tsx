@@ -15,7 +15,7 @@ const REASONS = [
   },
   {
     title: "Ink first",
-    body: "Pencil uses pressure and tilt. Draw freely — ink is not turned into shapes while you draw.",
+    body: "Pencil uses pressure and tilt. Draw freely — ink is not turned into shapes.",
   },
   {
     title: "Still frames when you need a document",

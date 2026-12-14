@@ -54,7 +54,6 @@ export const INK_COLORS = [
   { hex: "#7048e8", label: "Purple" },
 ] as const;
 
-export type Smoothness = 0 | 1 | 2;
 export type { InkLineStyle };
 export type ConnectorEnds = "none" | "arrow" | "both";
 export type SelectMode = "box" | "lasso";
@@ -151,12 +150,6 @@ function isPenOrEraser(tool: Tool): boolean {
   return tool === "pen" || tool === "eraser";
 }
 
-export const SMOOTHNESS_LEVELS: { value: Smoothness; label: string; short: string }[] = [
-  { value: 0, label: "Sharp", short: "Sharp" },
-  { value: 1, label: "Smooth", short: "Smooth" },
-  { value: 2, label: "Very smooth", short: "V.smooth" },
-];
-
 export const NIB_SIZES: { size: number; label: string }[] = [
   { size: 2, label: "Thin" },
   { size: 3, label: "Fine" },
@@ -173,14 +166,11 @@ type UIState = {
   tool: Tool;
   color: string;
   nibSize: number;
-  smoothness: Smoothness;
   lineStyle: InkLineStyle;
   fill: FillMode;
-  recognizeStrokes: boolean;
-  highlighter: boolean;
+  tiltShading: boolean;
   eraserMode: EraserMode;
   showGrid: boolean;
-  shapedNotice: { id: number; label: string } | null;
   connectorDashed: boolean;
   connectorRoute: ConnectorRoute;
   connectorEnds: ConnectorEnds;
@@ -206,16 +196,12 @@ type UIState = {
   collapseTransientPanel: () => void;
   setColor: (color: string) => void;
   setNibSize: (nibSize: number) => void;
-  setSmoothness: (smoothness: Smoothness) => void;
   setLineStyle: (lineStyle: InkLineStyle) => void;
   setFill: (fill: FillMode) => void;
-  setRecognizeStrokes: (recognizeStrokes: boolean) => void;
-  setHighlighter: (highlighter: boolean) => void;
+  setTiltShading: (tiltShading: boolean) => void;
   setEraserMode: (eraserMode: EraserMode) => void;
   setShowGrid: (showGrid: boolean) => void;
   setPaperTheme: (paperTheme: PaperTheme) => void;
-  noteShaped: (label: string) => void;
-  dismissShaped: () => void;
   setConnectorDashed: (connectorDashed: boolean) => void;
   setConnectorRoute: (connectorRoute: ConnectorRoute) => void;
   setConnectorEnds: (connectorEnds: ConnectorEnds) => void;
@@ -234,6 +220,8 @@ type UIState = {
   exportOpen: boolean;
   exportTab: "page" | "video";
   setExportOpen: (exportOpen: boolean, tab?: "page" | "video") => void;
+  settingsOpen: boolean;
+  setSettingsOpen: (settingsOpen: boolean) => void;
   searchOpen: boolean;
   setSearchOpen: (searchOpen: boolean) => void;
   selectionEditOpen: boolean;
@@ -272,14 +260,11 @@ export const useUI = create<UIState>((set) => ({
   tool: "pen",
   color: "#f0ece4",
   nibSize: 5,
-  smoothness: 1,
   lineStyle: "solid",
   fill: "none",
-  recognizeStrokes: readStoredFlag("ic-recognize", true),
-  highlighter: readStoredFlag("ic-highlighter", false),
+  tiltShading: readStoredFlag("ic-tilt", true),
   eraserMode: readStoredFlag("ic-eraser-part", false) ? "part" : "object",
   showGrid: readStoredFlag("ic-grid", true),
-  shapedNotice: null,
   connectorDashed: false,
   connectorRoute: "straight",
   connectorEnds: "arrow",
@@ -303,22 +288,12 @@ export const useUI = create<UIState>((set) => ({
     })),
   setColor: (color) => set({ color }),
   setNibSize: (nibSize) => set({ nibSize }),
-  setSmoothness: (smoothness) => {
-    set({ smoothness });
-    markPaperDirty();
-  },
   setLineStyle: (lineStyle) => set({ lineStyle }),
   setFill: (fill) => set({ fill }),
-  setRecognizeStrokes: (recognizeStrokes) => {
-    persistFlag("ic-recognize", recognizeStrokes);
-    set({ recognizeStrokes });
-  },
-  setHighlighter: (highlighter) => {
-    persistFlag("ic-highlighter", highlighter);
-    set((s) => ({
-      highlighter,
-      nibSize: highlighter ? Math.max(s.nibSize, 12) : s.nibSize,
-    }));
+  setTiltShading: (tiltShading) => {
+    persistFlag("ic-tilt", tiltShading);
+    set({ tiltShading });
+    markPaperDirty();
   },
   setEraserMode: (eraserMode) => {
     persistFlag("ic-eraser-part", eraserMode === "part");
@@ -335,8 +310,6 @@ export const useUI = create<UIState>((set) => ({
     set({ paperTheme });
     markPaperDirty();
   },
-  noteShaped: (label) => set((s) => ({ shapedNotice: { id: (s.shapedNotice?.id ?? 0) + 1, label } })),
-  dismissShaped: () => set({ shapedNotice: null }),
   setConnectorDashed: (connectorDashed) => set({ connectorDashed }),
   setConnectorRoute: (connectorRoute) => set({ connectorRoute }),
   setConnectorEnds: (connectorEnds) => set({ connectorEnds }),
@@ -418,6 +391,7 @@ export const useUI = create<UIState>((set) => ({
       helpOpen,
       searchOpen: helpOpen ? false : s.searchOpen,
       exportOpen: helpOpen ? false : s.exportOpen,
+      settingsOpen: helpOpen ? false : s.settingsOpen,
     })),
   exportOpen: false,
   exportTab: "page",
@@ -427,6 +401,15 @@ export const useUI = create<UIState>((set) => ({
       exportTab: exportOpen ? (tab ?? "page") : s.exportTab,
       helpOpen: exportOpen ? false : s.helpOpen,
       searchOpen: exportOpen ? false : s.searchOpen,
+      settingsOpen: exportOpen ? false : s.settingsOpen,
+    })),
+  settingsOpen: false,
+  setSettingsOpen: (settingsOpen) =>
+    set((s) => ({
+      settingsOpen,
+      helpOpen: settingsOpen ? false : s.helpOpen,
+      searchOpen: settingsOpen ? false : s.searchOpen,
+      exportOpen: settingsOpen ? false : s.exportOpen,
     })),
   searchOpen: false,
   setSearchOpen: (searchOpen) =>

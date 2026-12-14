@@ -52,6 +52,9 @@ export function runMenuAction(id: string): void {
     case "laser":
       ui.setTool(ui.tool === "laser" ? "select" : "laser");
       break;
+    case "settings":
+      ui.setSettingsOpen(true);
+      break;
     case "shortcuts":
       ui.setHelpOpen(!ui.helpOpen);
       break;

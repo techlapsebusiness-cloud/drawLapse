@@ -1,9 +1,9 @@
 ---
-title: "Pencil: six widths, five line styles, three smoothness settings"
+title: "Pencil: one pen, six widths"
 slug: pencil
 track: sketch
 order: 10
-summary: "Thin through Extra bold. Solid, dotted, dashed, zigzag, or wavy. Sharp, Smooth, or Very smooth. The stroke stays freehand ink."
+summary: "Thin through Extra bold. Pressure, speed, and tilt set the width. The stroke follows the samples."
 demo:
   tier: A
   trace: pencil
@@ -13,10 +13,8 @@ shortcuts: ["P", "7"]
 next: pressure-tilt
 ---
 
-Press **P** or **7**. Widths are Thin, Fine, Regular, Medium, Bold, and Extra bold (2–18px). Pick one in the options panel before you draw.
+Press **P** or **7**. There is one pen. Widths are Thin, Fine, Regular, Medium, Bold, and Extra bold (2–18px). Each row in the panel is a real stroke at that width.
 
-Line is Solid, Dotted, Dashed, Zigzag, or Wavy. It is a pencil line style on the freehand stroke — not the connector dash used on arrows.
+The stroke follows the samples. Nothing averages the nib behind your hand.
 
-Smoothness is Sharp, Smooth, or Very smooth. It changes how the stroke settles after the nib moves — not a shape conversion.
-
-**Draw freely — ink is not turned into shapes.** A scribble stays a scribble unless stroke recognition later sees a closed loop.
+**Draw freely — ink is not turned into shapes.** A scribble stays a scribble.
