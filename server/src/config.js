@@ -14,8 +14,8 @@ function csv(value) {
 
 export const config = {
   port: Number(process.env.PORT || 8787),
-  corsOrigins: csv(process.env.CORS_ORIGINS || "http://localhost:5173"),
-  adminOrigin: process.env.ADMIN_ORIGIN || "http://localhost:5175",
+  corsOrigins: csv(process.env.CORS_ORIGINS || "http://localhost:5173", "https://api.drawlapse.com"),
+  adminOrigin: csv(process.env.ADMIN_ORIGIN || "http://localhost:5175", "https://api.drawlapse.com"),
   databaseUrl: process.env.DATABASE_URL || "",
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || "drawlapse",
   razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
@@ -26,6 +26,7 @@ export const config = {
   adminJwtSecret: process.env.ADMIN_JWT_SECRET || "",
   adminCookieSecure: process.env.ADMIN_COOKIE_SECURE === "1",
   proPaise: 29900,
+  proAnnualPaise: 299900,
 };
 
 export function requireConfig(keys) {

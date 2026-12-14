@@ -9,14 +9,18 @@ import {
   licenseFromSubscription,
   mysqlDate,
   pageOffset,
+  parseCheckoutAmount,
   readCookie,
   serializeCookie,
+  verifyCheckoutSignature,
   verifyRazorpaySignature,
 } from "./lib.js";
 import {
   cancelSubscription,
+  createOrder,
   createSubscription,
   ensureCustomer,
+  fetchOrder,
   refundPayment,
 } from "./razorpay.js";
 import {
@@ -42,10 +46,45 @@ function sendError(res, err) {
   res.status(status).json({ error: err.message || "Server error" });
 }
 
+function badRequest(message) {
+  const err = new Error(message);
+  err.status = 400;
+  return err;
+}
+
+function checkoutFailure(err) {
+  const statusCode = Number(err?.statusCode || 0);
+  const unconfigured = err?.status === 503 && /not configured/i.test(err?.message || "");
+  if (statusCode === 401 || unconfigured) {
+    const wrapped = new Error("Razorpay authentication failed");
+    wrapped.status = 401;
+    return wrapped;
+  }
+  if (statusCode) {
+    const wrapped = new Error("Razorpay request failed");
+    wrapped.status = 500;
+    return wrapped;
+  }
+  const wrapped = new Error(err?.message || "Server error");
+  wrapped.status = err?.status || 500;
+  return wrapped;
+}
+
+function checkoutReceipt(value) {
+  const receipt = String(value || "").trim();
+  if (/^[A-Za-z0-9_-]{1,40}$/.test(receipt)) return receipt;
+  return `dl_${Date.now()}`;
+}
+
+function checkoutCurrency(value) {
+  const currency = String(value || "INR").trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) throw badRequest("Currency must be a 3-letter code");
+  return currency;
+}
+
 async function requireUser(req, res, next) {
   try {
-    const decoded = await verifyIdToken(req.headers.authorization);
-    const user = await userByUid(decoded.uid);
+    const user = await accountFromRequest(req);
     if (!user) {
       res.status(401).json({ error: "Unknown user" });
       return;
@@ -55,6 +94,11 @@ async function requireUser(req, res, next) {
   } catch (err) {
     sendError(res, err);
   }
+}
+
+async function accountFromRequest(req) {
+  const decoded = await verifyIdToken(req.headers.authorization);
+  return userByUid(decoded.uid);
 }
 
 function adminCookie(res, token, maxAge) {
@@ -150,6 +194,114 @@ export function mountRoutes(app) {
       res.json(await sessionPayload(req.account));
     } catch (err) {
       sendError(res, err);
+    }
+  });
+
+  app.post("/api/create-order", async (req, res) => {
+    try {
+      const amount = parseCheckoutAmount(req.body?.amount);
+      if (amount == null) throw badRequest("Amount must be at least 100 paise");
+      const currency = checkoutCurrency(req.body?.currency);
+      const user = await accountFromRequest(req);
+      if (!user) {
+        res.status(401).json({ error: "Unknown user" });
+        return;
+      }
+      const receipt = checkoutReceipt(req.body?.receipt);
+      const order = await createOrder({
+        amount,
+        currency,
+        receipt,
+        notes: {
+          user_id: String(user.id),
+          product: "drawlapse-pro",
+        },
+      });
+      res.json({
+        order_id: order.id,
+        amount: Number(order.amount),
+        currency: order.currency,
+      });
+    } catch (err) {
+      sendError(res, err.status === 400 ? err : checkoutFailure(err));
+    }
+  });
+
+  app.post("/api/verify-payment", async (req, res) => {
+    const orderId = String(req.body?.razorpay_order_id || "").trim();
+    const paymentId = String(req.body?.razorpay_payment_id || "").trim();
+    const signature = String(req.body?.razorpay_signature || "").trim();
+    if (!orderId || !paymentId || !signature) {
+      res.status(400).json({ error: "Missing payment fields" });
+      return;
+    }
+    if (!config.razorpayKeySecret) {
+      res.status(401).json({ error: "Razorpay authentication failed" });
+      return;
+    }
+    if (!verifyCheckoutSignature(orderId, paymentId, signature, config.razorpayKeySecret)) {
+      res.status(400).json({ error: "Invalid payment signature" });
+      return;
+    }
+
+    let user;
+    try {
+      user = await accountFromRequest(req);
+    } catch (err) {
+      sendError(res, err.status ? err : checkoutFailure(err));
+      return;
+    }
+    if (!user) {
+      res.status(401).json({ error: "Unknown user" });
+      return;
+    }
+
+    try {
+      const order = await fetchOrder(orderId);
+      const amount = Number(order.amount);
+      const currency = String(order.currency || "INR");
+      const existing = await queryOne(
+        "SELECT id FROM payments WHERE razorpay_payment_id = ? LIMIT 1",
+        [paymentId],
+      );
+      if (existing) {
+        const current = await getSubscription(user.id);
+        res.json({ ok: true, license: licenseFromSubscription(current) });
+        return;
+      }
+
+      const periodDays = amount >= config.proAnnualPaise ? 365 : amount >= config.proPaise ? 30 : 0;
+      let sub = await getSubscription(user.id);
+      if (periodDays > 0) {
+        const existingEnd = sub?.current_period_end ? new Date(sub.current_period_end).getTime() : 0;
+        const start = Math.max(Date.now(), Number.isFinite(existingEnd) ? existingEnd : 0);
+        sub = await saveSubscription(user.id, {
+          status: "active",
+          current_period_end: new Date(start + periodDays * 24 * 3600 * 1000),
+          cancel_at_period_end: 0,
+          source: "razorpay",
+        });
+      }
+      await recordPayment({
+        userId: user.id,
+        paymentId,
+        orderId,
+        amount: Number.isFinite(amount) ? amount : 0,
+        currency,
+        status: "captured",
+        eventId: `checkout:${paymentId}`,
+      });
+      res.json({ ok: true, license: licenseFromSubscription(sub) });
+    } catch (err) {
+      const statusCode = Number(err?.statusCode || 0);
+      if (statusCode) {
+        sendError(res, checkoutFailure(err));
+        return;
+      }
+      console.error(err);
+      const wrapped = new Error("Payment verified, but Pro could not be saved.");
+      wrapped.status = 500;
+      sendError(res, wrapped);
     }
   });
 

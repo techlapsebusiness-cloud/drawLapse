@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { licenseFromSubscription, verifyRazorpaySignature } from "./lib.js";
+import { licenseFromSubscription, parseCheckoutAmount, verifyCheckoutSignature, verifyRazorpaySignature } from "./lib.js";
 
 test("active subscription in the future is Pro", () => {
   const end = new Date(Date.now() + 86400000).toISOString();
@@ -33,6 +33,25 @@ test("expired or free is not Pro", () => {
     licenseFromSubscription({ status: "active", current_period_end: end }).tier,
     "free",
   );
+});
+
+test("checkout amount rejects values under 100 paise", () => {
+  assert.equal(parseCheckoutAmount(99), null);
+  assert.equal(parseCheckoutAmount(100.5), null);
+  assert.equal(parseCheckoutAmount("10.5"), null);
+  assert.equal(parseCheckoutAmount(undefined), null);
+  assert.equal(parseCheckoutAmount(100), 100);
+  assert.equal(parseCheckoutAmount("29900"), 29900);
+});
+
+test("checkout signatures use order id, payment id, and the key secret", () => {
+  const orderId = "order_test";
+  const paymentId = "pay_test";
+  assert.equal(verifyCheckoutSignature(orderId, paymentId, "deadbeef", "secret"), false);
+  assert.equal(verifyCheckoutSignature("", paymentId, "abc", "secret"), false);
+  const sig = createHmac("sha256", "secret").update(`${orderId}|${paymentId}`).digest("hex");
+  assert.equal(verifyCheckoutSignature(orderId, paymentId, sig, "secret"), true);
+  assert.equal(verifyCheckoutSignature(orderId, paymentId, sig, "other"), false);
 });
 
 test("webhook signatures match HMAC hex", () => {

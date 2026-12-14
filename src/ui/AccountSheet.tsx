@@ -23,6 +23,7 @@ export function AccountSheet() {
   const tier = useLicenseTier();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [snap, setSnap] = useState(readServerLicense);
 
   useEffect(() => subscribeLicense(() => setSnap(readServerLicense())), []);
@@ -37,8 +38,10 @@ export function AccountSheet() {
   const subscribe = async (): Promise<void> => {
     setBusy("pay");
     setError("");
+    setNotice("");
     try {
-      await openProCheckout();
+      const next = await openProCheckout();
+      if (!next) setNotice("Payment cancelled.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Checkout failed.");
     } finally {
@@ -90,11 +93,12 @@ export function AccountSheet() {
         {snap?.cancelAtPeriodEnd && tier === "pro" ? (
           <p className={styles.note}>Cancels at period end. You keep Pro until then.</p>
         ) : null}
+        {notice ? <p className={styles.note}>{notice}</p> : null}
         {error ? <p className={styles.error}>{error}</p> : null}
         <div className={styles.actions}>
           {tier === "free" && checkoutReady() ? (
             <button type="button" className={styles.primary} onClick={() => void subscribe()} disabled={!!busy}>
-              {busy === "pay" ? "Opening checkout…" : "Subscribe · ₹299 / month"}
+              {busy === "pay" ? "Opening checkout…" : "Get Pro · ₹299"}
             </button>
           ) : null}
           {tier === "pro" && !snap?.cancelAtPeriodEnd ? (

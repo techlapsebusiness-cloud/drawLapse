@@ -1,9 +1,18 @@
+import { createCheckoutOrder, verifyCheckoutPayment } from "./api";
 import { getIdToken } from "./auth";
-import { startSubscribe } from "./api";
 import { persistServerLicense, readServerLicense, type LicenseSnapshot } from "./license";
+
+export const PRO_CHECKOUT_PAISE = 29900;
 
 type RazorpayCheckout = {
   open: () => void;
+  on: (event: string, handler: (response: { error?: { description?: string } }) => void) => void;
+};
+
+type CheckoutSuccess = {
+  razorpay_payment_id?: string;
+  razorpay_order_id?: string;
+  razorpay_signature?: string;
 };
 
 declare global {
@@ -34,33 +43,67 @@ function loadCheckout(): Promise<void> {
 export async function openProCheckout(): Promise<LicenseSnapshot | null> {
   const token = await getIdToken();
   if (!token) throw new Error("Sign in first.");
+  const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
+  if (!keyId) throw new Error("Razorpay is not configured.");
   await loadCheckout();
-  const { keyId, subscriptionId } = await startSubscribe(token);
+  const order = await createCheckoutOrder(token, {
+    amount: PRO_CHECKOUT_PAISE,
+    currency: "INR",
+    receipt: `dl_${Date.now()}`,
+  });
   const current = readServerLicense();
   if (!window.Razorpay) throw new Error("Razorpay Checkout is unavailable.");
   return new Promise((resolve, reject) => {
+    let settled = false;
+    let verifying = false;
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
     try {
       const checkout = new window.Razorpay!({
         key: keyId,
-        subscription_id: subscriptionId,
+        order_id: order.order_id,
+        amount: order.amount,
+        currency: order.currency,
         name: "drawLapse",
-        description: "Pro · ₹299 / month",
+        description: "Pro · ₹299 for 30 days",
         prefill: { email: current?.email, name: current?.name },
         theme: { color: "#6965db" },
-        handler: () => {
-          const next: LicenseSnapshot = {
-            tier: "pro",
-            periodEnd: Date.now() + 30 * 24 * 3600 * 1000,
-            cancelAtPeriodEnd: false,
-            email: current?.email,
-            name: current?.name,
-          };
-          persistServerLicense(next);
-          resolve(next);
+        handler: (response: CheckoutSuccess) => {
+          verifying = true;
+          void verifyCheckoutPayment(token, {
+            razorpay_order_id: response.razorpay_order_id || "",
+            razorpay_payment_id: response.razorpay_payment_id || "",
+            razorpay_signature: response.razorpay_signature || "",
+          })
+            .then((verified) => {
+              if (!verified.ok || verified.license?.tier !== "pro") {
+                finish(() => reject(new Error("Payment received, but it does not cover Pro.")));
+                return;
+              }
+              const next: LicenseSnapshot = {
+                ...verified.license,
+                email: current?.email,
+                name: current?.name,
+              };
+              persistServerLicense(next);
+              finish(() => resolve(next));
+            })
+            .catch((err: unknown) => {
+              finish(() => reject(err instanceof Error ? err : new Error("Payment could not be verified.")));
+            });
         },
         modal: {
-          ondismiss: () => resolve(null),
+          ondismiss: () => {
+            if (verifying) return;
+            finish(() => resolve(null));
+          },
         },
+      });
+      checkout.on("payment.failed", (response) => {
+        finish(() => reject(new Error(response.error?.description || "Payment failed.")));
       });
       checkout.open();
     } catch (err) {

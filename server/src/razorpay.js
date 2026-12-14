@@ -58,3 +58,16 @@ export async function cancelSubscription(subscriptionId, cancelAtCycleEnd = true
 export async function refundPayment(paymentId) {
   return razorpay().payments.refund(paymentId);
 }
+
+export async function createOrder({ amount, currency, receipt, notes }) {
+  return razorpay().orders.create({
+    amount,
+    currency,
+    receipt,
+    notes,
+  });
+}
+
+export async function fetchOrder(orderId) {
+  return razorpay().orders.fetch(orderId);
+}

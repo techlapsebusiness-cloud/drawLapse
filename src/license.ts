@@ -113,7 +113,7 @@ export function paymentLink(): string {
 }
 
 export function checkoutReady(): boolean {
-  return Boolean(import.meta.env.VITE_API_URL);
+  return Boolean(import.meta.env.VITE_API_URL && import.meta.env.VITE_RAZORPAY_KEY_ID);
 }
 
 async function importPublicKey(): Promise<CryptoKey> {

@@ -33,6 +33,30 @@ export async function startSubscribe(token: string): Promise<{ keyId: string; su
   return request("/v1/billing/subscribe", token, { method: "POST" });
 }
 
+export async function createCheckoutOrder(
+  token: string,
+  body: { amount: number; currency: string; receipt?: string },
+): Promise<{ order_id: string; amount: number; currency: string }> {
+  return request("/api/create-order", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function verifyCheckoutPayment(
+  token: string,
+  body: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  },
+): Promise<{ ok: true; license: LicenseSnapshot }> {
+  return request("/api/verify-payment", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export async function cancelSubscribe(token: string): Promise<{ license: LicenseSnapshot }> {
   return request("/v1/billing/cancel", token, { method: "POST" });
 }

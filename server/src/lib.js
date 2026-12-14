@@ -29,6 +29,19 @@ export function verifyRazorpaySignature(rawBody, signature, secret) {
   return timingSafeEqual(a, b);
 }
 
+export function verifyCheckoutSignature(orderId, paymentId, signature, secret) {
+  if (!orderId || !paymentId || !signature || !secret) return false;
+  return verifyRazorpaySignature(`${orderId}|${paymentId}`, signature, secret);
+}
+
+export function parseCheckoutAmount(value) {
+  const raw = typeof value === "string" ? value.trim() : value;
+  if (typeof raw === "string" && !/^\d+$/.test(raw)) return null;
+  const amount = Number(raw);
+  if (!Number.isInteger(amount) || amount < 100) return null;
+  return amount;
+}
+
 export function serializeCookie(name, value, opts = {}) {
   const parts = [`${name}=${encodeURIComponent(value)}`];
   parts.push(`Path=${opts.path || "/"}`);
