@@ -7,7 +7,7 @@
     "dev": "vite --host",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --experimental-strip-types --import ./scripts/test-resolve.mjs --test src/ui/radial/*.test.ts src/ui/chrome/*.test.ts src/engine/*.test.ts",
+    "test": "node --experimental-strip-types --import ./scripts/test-resolve.mjs --test src/ui/radial/*.test.ts src/ui/arch/*.test.ts src/ui/chrome/*.test.ts src/engine/*.test.ts",
     "preview": "vite preview",
     "analyze": "ANALYZE=1 vite build",
     "hosting:prepare": "node scripts/firebase-hosting.mjs",

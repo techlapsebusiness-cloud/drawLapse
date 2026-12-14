@@ -79,7 +79,6 @@ import {
   rememberImageBlob,
 } from "./images";
 import { createShapeFromBox, isShapeTool } from "./shapes";
-import { ARCH_STAMP_MIME, isStampKind } from "./stamps";
 import {
   OneEuro2D,
   interpolateScreenGaps,
@@ -2306,23 +2305,17 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
 
   const onDragOver = (event: DragEvent): void => {
     const types = [...(event.dataTransfer?.types ?? [])];
-    if (!types.includes("Files") && !types.includes(ARCH_STAMP_MIME) && !types.includes("text/plain")) return;
+    if (!types.includes("Files")) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
   };
 
   const onDrop = (event: DragEvent): void => {
     event.preventDefault();
-    const screen = localPoint(el, event);
-    const world = toWorld(screen.x, screen.y);
-    const stampId = event.dataTransfer?.getData(ARCH_STAMP_MIME);
-    if (isStampKind(stampId)) {
-      placeArchStamp(stampId, world.x, world.y);
-      finishPlacement();
-      return;
-    }
     const file = [...(event.dataTransfer?.files ?? [])].find((item) => item.type.startsWith("image/"));
     if (!file) return;
+    const screen = localPoint(el, event);
+    const world = toWorld(screen.x, screen.y);
     void placeImageFile(file, world.x, world.y);
   };
 

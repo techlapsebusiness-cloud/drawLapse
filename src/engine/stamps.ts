@@ -1,7 +1,5 @@
 import type { StampKind } from "./types";
 
-export const ARCH_STAMP_MIME = "application/x-ic-arch-stamp";
-
 export type GroupId = "compute" | "cloud" | "cache" | "database" | "payments";
 
 /** Flat library record. `name` is the tile label; `aliases` cover a shorter common name. */

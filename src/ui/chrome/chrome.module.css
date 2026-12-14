@@ -543,6 +543,7 @@
   background: transparent;
   color: var(--ink);
   cursor: pointer;
+  touch-action: pan-y;
 }
 
 .stamp[aria-pressed="true"] {

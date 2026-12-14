@@ -9,6 +9,7 @@ import {
   toggleCollapsed,
   writeCollapsedGroups,
 } from "./archCollapsed";
+import { useStampGesture } from "../arch/useStampGesture";
 import { ArchGlyph } from "./ArchGlyph";
 import type { Chrome } from "./useChrome";
 import styles from "./chrome.module.css";
@@ -65,6 +66,13 @@ export function ArchLibrary({
     });
     setScrollTo(null);
   }, [scrollTo, chrome.reduceMotion]);
+
+  const arm = (id: StampKind): void => {
+    setStamp(id);
+    setTool("stamp");
+    applyStyleToSelection({ stamp: id });
+  };
+  const gesture = useStampGesture({ onTap: arm });
 
   const jumpTo = (id: GroupId): void => {
     setQuery("");
@@ -162,10 +170,16 @@ export function ArchLibrary({
                       className={styles.stamp}
                       aria-pressed={tool === "stamp" && stamp === item.id}
                       aria-label={item.label}
-                      onClick={() => {
-                        setStamp(item.id);
-                        setTool("stamp");
-                        applyStyleToSelection({ stamp: item.id });
+                      onPointerDown={gesture.down(item.id)}
+                      onPointerMove={gesture.move}
+                      onPointerUp={gesture.up}
+                      onPointerCancel={gesture.up}
+                      onClick={(event) => {
+                        if (gesture.consumePointerClick()) {
+                          event.preventDefault();
+                          return;
+                        }
+                        arm(item.id);
                       }}
                     >
                       <ArchGlyph kind={item.id} color={color} />
