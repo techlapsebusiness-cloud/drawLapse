@@ -35,12 +35,12 @@ export function HeroCanvas() {
     const boot = async (): Promise<void> => {
       const [{ applyDocument }, { paintScene }, liveApi, { scene }, { fitToContent }, { setPathFocusIds }] =
         await Promise.all([
-          import("../engine/persist"),
-          import("../engine/render"),
-          import("../engine/live"),
-          import("../engine/scene"),
-          import("../engine/camera"),
-          import("../engine/pathFocus"),
+          import("../marketing-engine/engine/persist"),
+          import("../marketing-engine/engine/render"),
+          import("../marketing-engine/engine/live"),
+          import("../marketing-engine/engine/scene"),
+          import("../marketing-engine/engine/camera"),
+          import("../marketing-engine/engine/pathFocus"),
         ]);
       if (cancelled) return;
 

@@ -1,182 +1,82 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { fitToContent } from "./engine/camera";
-import { bindInput } from "./engine/input";
-import { dismissMigrationMessage, migrationMessage, persistAutosave, placeStarterIfNeeded, restoreAutosave } from "./engine/persist";
-import { getSelectionEpoch, markPaperDirty, scene, subscribeSelection } from "./engine/scene";
-import { startRenderer } from "./engine/render";
-import { BootSplash } from "./ui/BootSplash";
+import { useEffect } from "react";
+import { createAutosave } from "./canvas/autosave";
+import { getScene, loadDoc, subscribeDoc } from "./canvas/doc";
+import { redo, undo } from "./canvas/history";
+import { loadScene, saveScene } from "./canvas/persist";
+import { emptyScene, SceneVersionError } from "./canvas/scene";
 import { AccountSheet } from "./ui/AccountSheet";
-import { CommandPalette } from "./ui/CommandPalette";
-import { ContextMenu } from "./ui/ContextMenu";
-import { DocumentsSheet } from "./ui/DocumentsSheet";
-import { ExportDialog } from "./ui/ExportDialog";
-import { SettingsDialog } from "./ui/SettingsDialog";
-import { Minimap } from "./ui/Minimap";
-import { ShortcutsModal } from "./ui/ShortcutsModal";
-import { StepsPanel } from "./ui/StepsPanel";
-import { PortsOverlay } from "./ui/ports/PortsOverlay";
-import { Toolbar } from "./ui/Toolbar";
+import { CanvasView } from "./ui/CanvasView";
+import { Panel } from "./ui/Panel";
+import { Rail } from "./ui/Rail";
+import { RAIL_GROUPS } from "./ui/shellConfig";
 import { useUI } from "./ui/store";
-import { PerfHud } from "./dev/PerfHud";
-import styles from "./App.module.css";
+import { TopBar } from "./ui/TopBar";
+import styles from "./ui/shell.module.css";
 
-const SPLASH_HOLD_MS = 2400;
-const SPLASH_HOLD_REDUCED_MS = 280;
-const SPLASH_FADE_MS = 400;
+const TOOL_KEYS = new Map(RAIL_GROUPS.flat().map((item) => [item.key.toLowerCase(), item.tool]));
 
-function splashHoldMs(): number {
-  if (typeof window === "undefined") return SPLASH_HOLD_MS;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ? SPLASH_HOLD_REDUCED_MS
-    : SPLASH_HOLD_MS;
-}
-
-function frameStarter(viewport: HTMLElement): void {
-  const run = (): void => {
-    const { width, height } = viewport.getBoundingClientRect();
-    if (width <= 8 || height <= 8) return;
-    fitToContent(width, height, 80);
-    markPaperDirty();
-    void persistAutosave();
-  };
-  run();
-  requestAnimationFrame(run);
+function typing(t: EventTarget | null): boolean {
+  return t instanceof HTMLElement && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA");
 }
 
 export default function App() {
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const paperRef = useRef<HTMLCanvasElement>(null);
-  const liveRef = useRef<HTMLCanvasElement>(null);
-  const wetRef = useRef<HTMLCanvasElement>(null);
-  const tool = useUI((s) => s.tool);
-  const selectMode = useUI((s) => s.selectMode);
-  const paperTheme = useUI((s) => s.paperTheme);
-  const [splash, setSplash] = useState<"in" | "out" | "gone">("in");
-  const starterRef = useRef(false);
-  const [migrationNote, setMigrationNote] = useState<string | null>(null);
-  useSyncExternalStore(subscribeSelection, getSelectionEpoch, getSelectionEpoch);
-  const selected = scene.selectedIds.length;
-
   useEffect(() => {
-    document.documentElement.dataset.paper = paperTheme;
-  }, [paperTheme]);
-
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    const paper = paperRef.current;
-    const live = liveRef.current;
-    const wet = wetRef.current;
-    if (!viewport || !paper || !live || !wet) return;
-    let stop: (() => void) | undefined;
-    let unbind: (() => void) | undefined;
-    let cancelled = false;
-
-    const hold = new Promise<void>((resolve) => {
-      window.setTimeout(resolve, splashHoldMs());
+    const ui = useUI.getState();
+    let blocked = false;
+    const autosave = createAutosave({
+      save: () => saveScene(getScene()),
+      onState: (state) => useUI.getState().setSaveState(state),
+      setTimer: (fn, ms) => window.setTimeout(fn, ms),
+      clearTimer: (handle) => window.clearTimeout(handle as number),
     });
-
-    void (async () => {
-      let seeded = false;
-      try {
-        await restoreAutosave();
-        seeded = placeStarterIfNeeded();
-      } catch {
-        /* canvas still boots */
+    const stopDoc = subscribeDoc((change) => {
+      if (change !== "load" && !blocked) autosave.change();
+      const panel = useUI.getState().panel;
+      if (panel.kind === "properties" && !getScene().items.some((item) => item.id === panel.itemId)) {
+        useUI.getState().dispatchPanel({ type: "clear" });
       }
-      if (
-        cancelled ||
-        !viewportRef.current ||
-        !paperRef.current ||
-        !liveRef.current ||
-        !wetRef.current
-      ) {
+    });
+    loadScene()
+      .then((scene) => loadDoc(scene ?? emptyScene()))
+      .catch((err: unknown) => {
+        blocked = err instanceof SceneVersionError;
+        ui.setSaveState(blocked ? "blocked" : "error");
+        loadDoc(emptyScene());
+      });
+
+    const onKey = (e: KeyboardEvent): void => {
+      if (typing(e.target)) return;
+      const mod = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
         return;
       }
-      setMigrationNote(migrationMessage());
-      if (seeded) {
-        starterRef.current = true;
-        useUI.getState().setLivePlaying(true);
+      if (mod && key === "y") {
+        e.preventDefault();
+        redo();
+        return;
       }
-      stop = startRenderer(
-        paperRef.current,
-        liveRef.current,
-        wetRef.current,
-        viewportRef.current,
-      );
-      unbind = bindInput(viewportRef.current);
-      if (seeded) frameStarter(viewportRef.current);
-      await hold;
-      if (!cancelled) setSplash("out");
-    })();
-
-    let stopRecorder: (() => void) | undefined;
-    if (import.meta.env.DEV) {
-      void import("./dev/traceRecorder").then((mod) => {
-        if (!cancelled) stopRecorder = mod.bindTraceRecorder();
-      });
-    }
-
+      if (mod || e.altKey || e.repeat) return;
+      const tool = TOOL_KEYS.get(key);
+      if (tool) useUI.getState().setTool(tool);
+    };
+    window.addEventListener("keydown", onKey);
     return () => {
-      cancelled = true;
-      unbind?.();
-      stop?.();
-      stopRecorder?.();
+      stopDoc();
+      window.removeEventListener("keydown", onKey);
     };
   }, []);
 
-  useEffect(() => {
-    if (splash !== "out") return;
-    if (starterRef.current && viewportRef.current) frameStarter(viewportRef.current);
-    const id = window.setTimeout(() => setSplash("gone"), SPLASH_FADE_MS);
-    return () => window.clearTimeout(id);
-  }, [splash]);
-
   return (
-    <div className={styles.shell} data-paper={paperTheme}>
-      <div
-        ref={viewportRef}
-        className={styles.viewport}
-        data-ic-viewport=""
-        data-tool={tool}
-        data-select-mode={selectMode}
-        role="application"
-        aria-label="drawLapse canvas"
-        tabIndex={0}
-      >
-        <canvas ref={paperRef} className={styles.layer} aria-hidden="true" />
-        <canvas ref={liveRef} className={`${styles.layer} ${styles.live}`} aria-hidden="true" />
-        <canvas ref={wetRef} className={`${styles.layer} ${styles.wet}`} aria-hidden="true" />
-        <PortsOverlay />
-      </div>
-      <div className={styles.liveRegion} aria-live="polite">
-        {selected === 0 ? "Nothing selected" : `${selected} selected`}
-      </div>
-      {migrationNote ? (
-        <div className={styles.notice} role="status">
-          <p>{migrationNote}</p>
-          <button
-            type="button"
-            onClick={() => {
-              dismissMigrationMessage();
-              setMigrationNote(null);
-            }}
-          >
-            Dismiss
-          </button>
-        </div>
-      ) : null}
-      <Toolbar />
-      <ContextMenu />
-      <CommandPalette />
-      <DocumentsSheet />
-      <StepsPanel />
-      <Minimap />
+    <div className={styles.app}>
+      <TopBar />
+      <Rail />
+      <CanvasView />
+      <Panel />
       <AccountSheet />
-      <ExportDialog />
-      <SettingsDialog />
-      <ShortcutsModal />
-      {import.meta.env.DEV ? <PerfHud /> : null}
-      {splash !== "gone" ? <BootSplash leaving={splash === "out"} /> : null}
     </div>
   );
 }

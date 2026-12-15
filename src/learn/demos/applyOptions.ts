@@ -17,7 +17,7 @@ export function mapTool(value: string): string {
 
 export async function applyTraceEvent(event: TraceEvent): Promise<void> {
   if (event.type !== "tool" && event.type !== "option") return;
-  const { useUI } = await import("../../ui/store");
+  const { useUI } = await import("../../marketing-engine/ui/store");
   const ui = useUI.getState();
   if (event.type === "tool") {
     ui.setTool(mapTool(event.value) as never);

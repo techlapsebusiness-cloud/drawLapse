@@ -1,6 +1,6 @@
 import type { Plugin } from "vite";
 
-const BANNED = ["roughjs", "perfect-freehand", "mp4-muxer", "elkjs"] as const;
+const BANNED = ["perfect-freehand", "elkjs"] as const;
 
 type Chunk = {
   type: "chunk";
@@ -38,6 +38,7 @@ function bannedIn(id: string): string | null {
     }
   }
   if (norm.includes("/src/engine/")) return "src/engine";
+  if (norm.includes("/src/marketing-engine/")) return "src/marketing-engine";
   return null;
 }
 

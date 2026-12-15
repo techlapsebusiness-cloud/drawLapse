@@ -67,11 +67,7 @@ test("focus that escapes the container is pulled back in", () => {
   release();
 });
 
-test("every modal and the Full sheet use the shared trap", () => {
-  for (const file of ["ExportDialog.tsx", "SettingsDialog.tsx", "ShortcutsModal.tsx", "AccountSheet.tsx", "DocumentsSheet.tsx", "chrome/PanelHost.tsx"]) {
-    const src = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
-    assert.match(src, /useFocusTrap\(/, file);
-  }
-  const sheet = readFileSync(new URL("./chrome/PanelHost.tsx", import.meta.url), "utf8");
-  assert.match(sheet, /useFocusTrap\(sheetRef, modal\)/);
+test("the account dialog uses the shared trap", () => {
+  const src = readFileSync(new URL("./AccountSheet.tsx", import.meta.url), "utf8");
+  assert.match(src, /useFocusTrap\(dialogRef, open\)/);
 });

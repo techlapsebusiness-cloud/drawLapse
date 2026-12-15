@@ -1,11 +1,4 @@
-@property --chrome-bottom {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 88px;
-}
-
-:root,
-html[data-paper="night"] {
+:root {
   --paper: #1a1916;
   --ui: #242320;
   --ink: #f0ece4;
@@ -13,51 +6,10 @@ html[data-paper="night"] {
   --border: #3d3b36;
   --hover: #2e2c28;
   --pressed: #3a3833;
-  --grid: #3a3833;
-  --zoom: #a39e93;
   --accent: #6965db;
-  --chrome-bottom-motion: 150ms;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   color-scheme: dark;
-}
-
-html[data-paper="cream"] {
-  --paper: #ffffff;
-  --ui: #f7f7f5;
-  --ink: #1e1e1e;
-  --muted: #6b6b6b;
-  --border: #d3d3d0;
-  --hover: #efefed;
-  --pressed: #e4e4e1;
-  --grid: #d0d0cc;
-  --zoom: #6b6b6b;
-  --accent: #6965db;
-  --chrome-bottom-motion: 150ms;
-  color-scheme: light;
-}
-
-html[data-paper="paper"] {
-  --paper: #ffffff;
-  --ui: #f7f7f5;
-  --ink: #1e1e1e;
-  --muted: #6b6b6b;
-  --border: #d3d3d0;
-  --hover: #efefed;
-  --pressed: #e4e4e1;
-  --grid: #d0d0cc;
-  --zoom: #6b6b6b;
-  --accent: #6965db;
-  --chrome-bottom-motion: 150ms;
-  color-scheme: light;
-}
-
-html {
-  transition: --chrome-bottom var(--chrome-bottom-motion, 150ms) ease-out;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    transition: none;
-  }
 }
 
 html,
@@ -69,9 +21,9 @@ body,
   height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
-  touch-action: none;
   background: var(--paper);
-  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  color: var(--ink);
+  font-family: var(--font-sans);
 }
 
 #root {
@@ -83,35 +35,4 @@ body,
 *::before,
 *::after {
   box-sizing: border-box;
-}
-
-.canvasTextEdit {
-  position: absolute;
-  z-index: 5;
-  margin: 0;
-  padding: 2px 8px;
-  border: 1px solid var(--accent);
-  border-radius: 6px;
-  background: var(--paper);
-  color: var(--ink);
-  font-weight: 600;
-  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  text-align: center;
-  resize: none;
-  overflow: hidden;
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(105, 101, 219, 0.22);
-  white-space: pre-wrap;
-  word-break: break-word;
-  pointer-events: auto;
-  caret-color: var(--accent);
-  transform-origin: center;
-  user-select: text;
-  -webkit-user-select: text;
-  touch-action: manipulation;
-}
-
-.canvasTextEdit[data-kind="shape"] {
-  background: transparent;
-  box-shadow: none;
 }

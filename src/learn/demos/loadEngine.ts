@@ -30,12 +30,12 @@ let pending: Promise<DemoEngine> | null = null;
 
 export function loadEngine(): Promise<DemoEngine> {
   pending ??= Promise.all([
-    import("../../engine/persist"),
-    import("../../engine/render"),
-    import("../../engine/input"),
-    import("../../engine/live"),
-    import("../../engine/scene"),
-    import("../../engine/camera"),
+    import("../../marketing-engine/engine/persist"),
+    import("../../marketing-engine/engine/render"),
+    import("../../marketing-engine/engine/input"),
+    import("../../marketing-engine/engine/live"),
+    import("../../marketing-engine/engine/scene"),
+    import("../../marketing-engine/engine/camera"),
   ]).then(([persist, render, input, live, sceneMod, camera]) => ({
     applyDocument: persist.applyDocument as DemoEngine["applyDocument"],
     paintScene: render.paintScene,
