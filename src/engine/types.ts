@@ -42,10 +42,11 @@ export type Stroke = {
 export type Vec2 = { x: number; y: number };
 
 export type FillMode = "none" | "tint" | "solid";
-export type FillHatch = "solid" | "hachure" | "cross-hatch";
 export type FlowMotion = { speed?: number; density?: number; reverse?: boolean };
 export type PulseMotion = { hz?: number; enabled?: boolean };
 export type ConnectorRoute = "straight" | "curve" | "z";
+/** Edge of a component. `null` on a connector end means the side is chosen automatically. */
+export type PortSide = "n" | "e" | "s" | "w";
 export type ArrowEnd = "none" | "arrow";
 export type TextAlign = "left" | "center" | "right";
 export type TextList = "none" | "bullet" | "number";
@@ -137,7 +138,8 @@ type ShapeCommon = {
   textStyle?: TextStyle;
   fill?: FillMode;
   fillColor?: string;
-  fillHatch?: FillHatch;
+  /** Runtime fact only — a pod count or instance type, never a description. */
+  meta?: string;
   frameId?: string;
   /** Innermost group first, outermost last. Missing or empty means ungrouped. */
   groupIds?: string[];
@@ -222,6 +224,10 @@ export type Connector = {
   fromFocus?: number;
   /** Local angle on the to-shape so the landing stays on the aimed side. */
   toFocus?: number;
+  /** Pinned edge. `null` re-picks the edge that faces the other shape. Missing means a legacy connector. */
+  fromSide?: PortSide | null;
+  /** Pinned edge. `null` re-picks the edge that faces the other shape. Missing means a legacy connector. */
+  toSide?: PortSide | null;
   color: string;
   size: number;
   /** Midpoint label sitting in a gap on the arrow. */

@@ -1,6 +1,7 @@
 import type { TextList } from "./types";
 
-export const TEXT_FONT = "ui-sans-serif, system-ui, sans-serif";
+export const TEXT_FONT = '"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif';
+export const MONO_FONT = '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace';
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 
@@ -15,7 +16,7 @@ function measureContext(): CanvasRenderingContext2D {
 }
 
 export function fontCssFromPx(fontPx: number, bold = false, italic = false): string {
-  return `${italic ? "italic " : ""}${bold ? 700 : 600} ${fontPx}px ${TEXT_FONT}`;
+  return `${italic ? "italic " : ""}${bold ? 600 : 500} ${fontPx}px ${TEXT_FONT}`;
 }
 
 function cssFont(font: number | string): string {

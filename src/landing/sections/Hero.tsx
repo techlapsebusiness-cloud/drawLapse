@@ -30,7 +30,10 @@ export function Hero() {
       <div className="wrap heroCopy">
         <p className="kicker">drawLapse</p>
         <h1>Architecture diagrams that move — and export as video.</h1>
-        <p className="lede">Sketch freely. Diagram systems. Watch them move. Replay them as video.</p>
+        <p className="lede">
+          Architecture diagrams that explain themselves. Draw the system, then play it back as a walkthrough your team
+          actually watches.
+        </p>
         <div className="ctas heroCtas">
           <CanvasCta className="btn btnPrimary">Open the canvas</CanvasCta>
           <a className="btn btnGhost" href="/learn">

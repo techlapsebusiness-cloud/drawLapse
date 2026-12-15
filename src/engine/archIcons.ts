@@ -1,6 +1,9 @@
+import { useUI } from "../ui/store";
 import { drawProviderLogo } from "./archLogos";
-import { stampLabel } from "./stamps";
-import { drawLaidLines, layoutStyledText, resolveStampTitleStyle } from "./textStyle";
+import { isExternalStamp, stampLabel, ARCH_REGISTRY } from "./stamps";
+import { layoutStyledText, resolveStampTitleStyle } from "./textStyle";
+import { MONO_FONT } from "./textMeasure";
+import { NODE_ACCENT, NODE_RADIUS, PAPER_THEMES, STROKE_NODE, STROKE_WIRE } from "./theme";
 import type { StampKind, TextStyle, Vec2 } from "./types";
 
 type Box = {
@@ -39,14 +42,34 @@ export function archIconLayout(
     : layoutStyledText(" ", wrapW, style.fontCss, "none");
   const labelH = title ? layout.h + 6 : 0;
   const labelW = title ? layout.w : 0;
-  const iconH = Math.max(24, shape.h - labelH);
+  const s = Math.min(9, Math.max(7, shape.h * 0.16));
   return {
-    cx: shape.x + shape.w / 2,
-    cy: shape.y + iconH / 2,
-    s: Math.min(shape.w, iconH) * 0.42,
+    cx: shape.x + 22,
+    cy: shape.y + shape.h / 2,
+    s,
     labelH,
     labelW,
   };
+}
+
+const GROUP_ACCENT: Record<string, string> = {
+  compute: "#1e3a8a",
+  database: "#166534",
+  cache: "#9f1239",
+  cloud: "#c2410c",
+  payments: "#6d28d9",
+};
+
+function kindAccent(stamp: StampKind | undefined): string {
+  const group = ARCH_REGISTRY.find((item) => item.id === stamp)?.group;
+  return (group && GROUP_ACCENT[group]) || "#1e3a8a";
+}
+
+function ellipsis(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let next = text;
+  while (next.length > 1 && ctx.measureText(`${next}…`).width > maxW) next = next.slice(0, -1);
+  return `${next}…`;
 }
 
 function hull(x0: number, y0: number, x1: number, y1: number): Hull {
@@ -148,7 +171,7 @@ export function archIconCenter(shape: ArchLayoutShape): { x: number; y: number }
   return { x: icon.x + icon.w / 2, y: icon.y + icon.h / 2 };
 }
 
-/** Tight AABB of the painted glyph + title — not the 192×144 allocation box. */
+/** Tight AABB of the painted glyph. Connector binding uses the node box. */
 export function archContentBox(shape: ArchLayoutShape): Hull {
   const layout = archIconLayout(shape);
   const icon = inflate(archIconPaintBox(layout.cx, layout.cy, layout.s, shape.stamp), strokePad(shape.size));
@@ -243,35 +266,62 @@ function paint(ctx: CanvasRenderingContext2D, fill: string | null): void {
   ctx.stroke();
 }
 
-/** Icon + label only. No shared card box. */
+/** Uniform node: surface, 4px kind bar, outline icon, label, optional runtime meta. */
 export function drawArchCard(
   ctx: CanvasRenderingContext2D,
-  shape: Box,
+  shape: Box & { meta?: string },
   fill: string | null,
   hideLabel = false,
 ): void {
+  void fill;
+  const theme = useUI.getState().paperTheme === "cream" ? "paper" : useUI.getState().paperTheme;
+  const palette = PAPER_THEMES[theme];
   const title = hideLabel ? "" : shape.text?.trim() || stampLabel(shape.stamp);
-  const style = resolveStampTitleStyle(shape);
-  const layout = title
-    ? layoutStyledText(title, Math.max(24, shape.w - 8), style.fontCss, style.list)
-    : layoutStyledText(" ", Math.max(24, shape.w - 8), style.fontCss, "none");
-  const { cx, cy, s: iconS, labelH } = archIconLayout(shape, hideLabel);
+  const meta = hideLabel ? "" : shape.meta?.trim() ?? "";
+  const { cx, cy, s: iconS } = archIconLayout(shape, hideLabel);
+  const external = isExternalStamp(shape.stamp);
+  const radius = Math.min(NODE_RADIUS, shape.h / 2, shape.w / 2);
 
   ctx.save();
-  ctx.lineWidth = Math.max(2, shape.size * 0.55);
+  roundedRectPath(ctx, shape.x, shape.y, shape.w, shape.h, radius);
+  ctx.fillStyle = palette.ui;
+  ctx.fill();
+  ctx.lineWidth = STROKE_NODE;
+  ctx.strokeStyle = external ? palette.ink : palette.border;
+  if (external) ctx.setLineDash([4, 3]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.save();
+  roundedRectPath(ctx, shape.x, shape.y, shape.w, shape.h, radius);
+  ctx.clip();
+  ctx.fillStyle = kindAccent(shape.stamp);
+  ctx.fillRect(shape.x, shape.y, NODE_ACCENT, shape.h);
+  ctx.restore();
+
+  ctx.lineWidth = STROKE_WIRE;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  ctx.strokeStyle = shape.color;
-  ctx.fillStyle = shape.color;
-  drawArchIcon(ctx, shape.stamp ?? "server", cx, cy, iconS, fill);
+  ctx.strokeStyle = palette.ink;
+  ctx.fillStyle = palette.ink;
+  drawArchIcon(ctx, shape.stamp ?? "server", cx, cy, iconS, null);
 
+  const textX = shape.x + 38;
+  const textW = Math.max(16, shape.w - 46);
   if (title) {
-    const y = shape.y + shape.h - labelH + layout.lineH / 2;
-    drawLaidLines(ctx, layout.lines, y, layout.lineH, style, {
-      left: shape.x + 4,
-      mid: cx,
-      right: shape.x + shape.w - 4,
-    });
+    ctx.font = `500 12.5px "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif`;
+    ctx.fillStyle = palette.ink;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const label = ellipsis(ctx, title, textW);
+    ctx.fillText(label, textX, meta ? shape.y + shape.h / 2 - 8 : shape.y + shape.h / 2);
+  }
+  if (meta) {
+    ctx.font = `400 10.5px ${MONO_FONT}`;
+    ctx.fillStyle = palette.muted;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(ellipsis(ctx, meta, textW), textX, shape.y + shape.h / 2 + 9);
   }
   ctx.restore();
 }

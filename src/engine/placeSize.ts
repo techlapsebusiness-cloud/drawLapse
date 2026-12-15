@@ -17,7 +17,7 @@ const PLACE_PX = {
 
 function coarseBump(): number {
   try {
-    return window.matchMedia("(pointer: coarse)").matches ? 1.2 : 1;
+    return window.matchMedia("(any-pointer: coarse)").matches ? 1.2 : 1;
   } catch {
     return 1;
   }

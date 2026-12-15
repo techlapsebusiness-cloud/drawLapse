@@ -1,11 +1,10 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { paintSizeSample } from "../../engine/inkSample";
 import { applyStyleToSelection } from "../../engine/selection";
-import { TEXT_SIZE_PRESETS } from "../../engine/text";
-import type { ConnectorRoute, TextAlign, TextList, TextStyle } from "../../engine/types";
-import { NIB_SIZES, STAMPS, useUI } from "../store";
+import type { ConnectorRoute } from "../../engine/types";
+import { HEADS, ROUTES } from "../radial/tool-options";
+import { NIB_SIZES, useUI, type ConnectorEnds } from "../store";
 import { SelectionBar } from "../SelectionBar";
-import { EndsIcon, RouteIcon, StrokeIcon } from "../icons";
 import { ArchLibrary } from "./ArchLibrary";
 import { panelContext } from "./panelContext";
 import { inkColors } from "./tools";
@@ -136,55 +135,109 @@ function InkControls({
   );
 }
 
+const ROUTE_LABELS: Record<ConnectorRoute, string> = { straight: "Straight", curve: "Curve", z: "Z" };
+const HEAD_LABELS: Record<ConnectorEnds, string> = { none: "None", arrow: "End", both: "Both" };
+
+function ArrowControls() {
+  const route = useUI((s) => s.connectorRoute);
+  const dashed = useUI((s) => s.connectorDashed);
+  const ends = useUI((s) => s.connectorEnds);
+  const setRoute = useUI((s) => s.setConnectorRoute);
+  const setDashed = useUI((s) => s.setConnectorDashed);
+  const setEnds = useUI((s) => s.setConnectorEnds);
+  const pickRoute = (next: ConnectorRoute): void => {
+    setRoute(next);
+    applyStyleToSelection({ route: next });
+  };
+  const pickDashed = (next: boolean): void => {
+    setDashed(next);
+    applyStyleToSelection({ dashed: next });
+  };
+  const pickEnds = (next: ConnectorEnds): void => {
+    setEnds(next);
+    applyStyleToSelection({
+      startArrow: next === "both" ? "arrow" : "none",
+      endArrow: next === "none" ? "none" : "arrow",
+    });
+  };
+  return (
+    <section className={styles.arrowOptions} aria-label="Arrow">
+      <p className={styles.label}>Arrow</p>
+      <div className={styles.row} role="group" aria-label="Route">
+        {ROUTES.map((value) => (
+          <button key={value} type="button" className={styles.seg} aria-pressed={route === value} onClick={() => pickRoute(value)}>
+            {ROUTE_LABELS[value]}
+          </button>
+        ))}
+      </div>
+      <div className={styles.row} role="group" aria-label="Line">
+        <button type="button" className={styles.seg} aria-pressed={!dashed} onClick={() => pickDashed(false)}>
+          Solid
+        </button>
+        <button type="button" className={styles.seg} aria-pressed={dashed} onClick={() => pickDashed(true)}>
+          Dashed
+        </button>
+      </div>
+      <div className={styles.row} role="group" aria-label="Heads">
+        {HEADS.map((value) => (
+          <button key={value} type="button" className={styles.seg} aria-pressed={ends === value} onClick={() => pickEnds(value)}>
+            {HEAD_LABELS[value]}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compactSelect: boolean }) {
   const tool = useUI((s) => s.tool);
   const color = useUI((s) => s.color);
   const nibSize = useUI((s) => s.nibSize);
-  const fill = useUI((s) => s.fill);
   const eraserMode = useUI((s) => s.eraserMode);
   const setEraserMode = useUI((s) => s.setEraserMode);
   const drawMode = useUI((s) => s.drawMode);
   const stamp = useUI((s) => s.stamp);
-  const pendingImage = useUI((s) => s.pendingImage);
-  const connectorRoute = useUI((s) => s.connectorRoute);
-  const connectorDashed = useUI((s) => s.connectorDashed);
-  const connectorEnds = useUI((s) => s.connectorEnds);
   const setColor = useUI((s) => s.setColor);
   const setNibSize = useUI((s) => s.setNibSize);
-  const setFill = useUI((s) => s.setFill);
   const setStamp = useUI((s) => s.setStamp);
   const setTool = useUI((s) => s.setTool);
-  const setDrawMode = useUI((s) => s.setDrawMode);
-  const setConnectorRoute = useUI((s) => s.setConnectorRoute);
-  const setConnectorDashed = useUI((s) => s.setConnectorDashed);
-  const setConnectorEnds = useUI((s) => s.setConnectorEnds);
   const archGroupFilter = useUI((s) => s.archGroupFilter);
   const context = panelContext(tool, drawMode);
 
-  const applyText = (patch: TextStyle): void => {
-    applyStyleToSelection({ textStyle: patch });
-  };
-
-  const ink = <InkControls color={color} nibSize={nibSize} setColor={setColor} setNibSize={setNibSize} />;
   const pen = <InkControls color={color} nibSize={nibSize} setColor={setColor} setNibSize={setNibSize} samples />;
+
+  const library = (
+    <ArchLibrary
+      chrome={chrome}
+      color={color}
+      tool={tool}
+      stamp={stamp}
+      archGroupFilter={archGroupFilter}
+      setStamp={setStamp}
+      setTool={setTool}
+    />
+  );
 
   let body: ReactNode = null;
   switch (context.kind) {
     case "archLibrary":
+      body = library;
+      break;
+    case "arrow":
       body = (
-        <ArchLibrary
-          chrome={chrome}
-          color={color}
-          tool={tool}
-          stamp={stamp}
-          archGroupFilter={archGroupFilter}
-          setStamp={setStamp}
-          setTool={setTool}
-        />
+        <>
+          <ArrowControls />
+          {library}
+        </>
       );
       break;
     case "pencil":
-      body = pen;
+      body = (
+        <>
+          <p className={styles.label}>Annotate</p>
+          {pen}
+        </>
+      );
       break;
     case "eraser":
       body = (
@@ -204,204 +257,6 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
         </>
       );
       break;
-    case "arrow":
-      body = (
-        <>
-          {ink}
-          <p className={styles.label}>Route</p>
-          <div className={styles.row} role="group" aria-label="Route">
-            {(["straight", "curve", "z"] as const).map((route: ConnectorRoute) => (
-              <button
-                key={route}
-                type="button"
-                className={styles.seg}
-                aria-pressed={connectorRoute === route}
-                title={route}
-                onClick={() => {
-                  setConnectorRoute(route);
-                  applyStyleToSelection({ route });
-                }}
-              >
-                <RouteIcon route={route} />
-              </button>
-            ))}
-          </div>
-          <p className={styles.label}>Dash</p>
-          <div className={styles.row} role="group" aria-label="Line">
-            <button
-              type="button"
-              className={styles.seg}
-              aria-pressed={!connectorDashed}
-              onClick={() => {
-                setConnectorDashed(false);
-                applyStyleToSelection({ dashed: false });
-              }}
-            >
-              <StrokeIcon dashed={false} />
-            </button>
-            <button
-              type="button"
-              className={styles.seg}
-              aria-pressed={connectorDashed}
-              onClick={() => {
-                setConnectorDashed(true);
-                applyStyleToSelection({ dashed: true });
-              }}
-            >
-              <StrokeIcon dashed />
-            </button>
-          </div>
-          <p className={styles.label}>Heads</p>
-          <div className={styles.row} role="group" aria-label="Heads">
-            {(["none", "arrow", "both"] as const).map((ends) => (
-              <button
-                key={ends}
-                type="button"
-                className={styles.seg}
-                aria-pressed={connectorEnds === ends}
-                onClick={() => {
-                  setConnectorEnds(ends);
-                  applyStyleToSelection({
-                    startArrow: ends === "both" ? "arrow" : "none",
-                    endArrow: ends === "none" ? "none" : "arrow",
-                  });
-                }}
-              >
-                <EndsIcon ends={ends} />
-              </button>
-            ))}
-          </div>
-        </>
-      );
-      break;
-    case "text":
-      body = (
-        <>
-          {ink}
-          <p className={styles.label}>Size</p>
-          <div className={styles.row} role="group" aria-label="Text size">
-            {TEXT_SIZE_PRESETS.map((preset) => (
-              <button
-                key={preset.size}
-                type="button"
-                className={styles.seg}
-                onClick={() => applyText({ fontSize: preset.size })}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-          <p className={styles.label}>Emphasis</p>
-          <div className={styles.row} role="group" aria-label="Emphasis">
-            <button type="button" className={styles.seg} onClick={() => applyText({ bold: true })}>
-              B
-            </button>
-            <button type="button" className={styles.seg} onClick={() => applyText({ italic: true })}>
-              I
-            </button>
-            <button type="button" className={styles.seg} onClick={() => applyText({ underline: true })}>
-              U
-            </button>
-          </div>
-          <p className={styles.label}>Align</p>
-          <div className={styles.row} role="group" aria-label="Align">
-            {(["left", "center", "right"] as const).map((align: TextAlign) => (
-              <button key={align} type="button" className={styles.seg} onClick={() => applyText({ align })}>
-                {align}
-              </button>
-            ))}
-          </div>
-          <p className={styles.label}>List</p>
-          <div className={styles.row} role="group" aria-label="List">
-            {(["none", "bullet", "number"] as const).map((list: TextList) => (
-              <button key={list} type="button" className={styles.seg} onClick={() => applyText({ list })}>
-                {list}
-              </button>
-            ))}
-          </div>
-        </>
-      );
-      break;
-    case "shape":
-      body = (
-        <>
-          {ink}
-          <p className={styles.label}>Fill</p>
-          <div className={styles.row} role="group" aria-label="Fill">
-            <button
-              type="button"
-              className={styles.seg}
-              aria-pressed={fill === "none"}
-              onClick={() => {
-                setFill("none");
-                applyStyleToSelection({ fill: "none" });
-              }}
-            >
-              None
-            </button>
-            <button
-              type="button"
-              className={styles.seg}
-              aria-pressed={fill === "tint"}
-              onClick={() => {
-                setFill("tint");
-                applyStyleToSelection({ fill: "tint" });
-              }}
-            >
-              Tint
-            </button>
-            <button
-              type="button"
-              className={styles.seg}
-              aria-pressed={fill === "solid"}
-              onClick={() => {
-                setFill("solid");
-                applyStyleToSelection({ fill: "solid" });
-              }}
-            >
-              Solid
-            </button>
-          </div>
-        </>
-      );
-      break;
-    case "stamp":
-      body = (
-        <>
-          <p className={styles.label}>Stamp</p>
-          <div className={styles.row} role="group" aria-label="Stamp">
-            {STAMPS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={styles.seg}
-                aria-pressed={stamp === item.id}
-                onClick={() => {
-                  setStamp(item.id);
-                  applyStyleToSelection({ stamp: item.id });
-                }}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </>
-      );
-      break;
-    case "laser":
-      body = <p className={styles.hintText}>Hold and drag — the red trail fades, nothing is saved</p>;
-      break;
-    case "image":
-      body = (
-        <p className={styles.hintText}>
-          {pendingImage ? "Click or drag on the canvas to place it" : "Choose a photo or diagram"}
-        </p>
-      );
-      break;
-    case "hand":
-    case "select":
-      body = null;
-      break;
     default: {
       const unreachable: never = context;
       body = unreachable;
@@ -410,25 +265,6 @@ export function OptionsPanel({ chrome, compactSelect }: { chrome: Chrome; compac
 
   return (
     <>
-      <div className={styles.mode} role="group" aria-label="Draw mode">
-        <button
-          type="button"
-          className={styles.modeBtn}
-          aria-pressed={drawMode === "sketch"}
-          onClick={() => setDrawMode("sketch")}
-        >
-          Sketch
-        </button>
-        <button
-          type="button"
-          className={styles.modeBtn}
-          aria-pressed={drawMode === "arch"}
-          onClick={() => setDrawMode("arch")}
-        >
-          Arch
-        </button>
-      </div>
-
       <div id="ink-start" />
 
       <div data-panel-context={context.kind}>{body}</div>

@@ -3,7 +3,7 @@ import { canRedo, getHistoryEpoch, subscribeHistory } from "../../engine/history
 import { selectionCanFocusPath } from "../../engine/pathFocus";
 import { getPersistEpoch, isDocDirty, subscribePersist } from "../../engine/persist";
 import { getSelectionEpoch, subscribeSelection } from "../../engine/scene";
-import type { Chrome } from "../chrome/useChrome";
+import { belowExpanded, type Chrome } from "../chrome/useChrome";
 import { canUseRadial } from "../radial/useRadial";
 import { useUI } from "../store";
 import type { MenuContext } from "./moreMenu";
@@ -27,6 +27,7 @@ export function useMenuContext(chrome: Chrome): MenuContext {
     radialPref,
     canRadial: canUseRadial(chrome),
     compact: chrome.compact,
+    zoomInMore: belowExpanded(chrome.sizeClass),
     redoEnabled: canRedo(),
   };
 }

@@ -17,6 +17,8 @@ import {
   toggleLockSelection,
 } from "../engine/selection";
 import { getCameraEpoch, getSelectionEpoch, scene, subscribeCamera, subscribeSelection } from "../engine/scene";
+import { linkShapes } from "../engine/connect";
+import { isBindableShape } from "../engine/recognize";
 import { isTextStyleHost, isTextEditing, resolveTextStyle, TEXT_SIZE_PRESETS } from "../engine/text";
 import { INK_LINE_LABELS, lineStyleOf, nextInkLineStyle } from "../engine/inkStyle";
 import type { TextAlign, TextList, TextStyle } from "../engine/types";
@@ -47,7 +49,6 @@ function inspect() {
     color: first?.color,
     size: first?.size,
     fill: shapes.find((s) => s.fill)?.fill ?? "none",
-    fillHatch: shapes.find((s) => s.fillHatch)?.fillHatch ?? "solid",
     opacity: first ? opacityOf(first) : 1,
     locked: selectionIsLocked(),
     canGroup: canGroup(),
@@ -70,13 +71,24 @@ function inspect() {
     hasStrokes: strokes.length > 0,
     lineStyle: lineStyleOf(strokes[0]),
     hasArrow: connectors.length > 0 || shapes.some((s) => s.kind === "arrow"),
+    connectPair:
+      strokes.length === 0 &&
+      connectors.length === 0 &&
+      shapes.filter(isBindableShape).length === 2,
     hasText: hosts.length > 0,
     textOnly,
     text,
   };
 }
 
-function readAnchor(): Anchor | null {
+const BELOW_GAP = 22;
+
+/** Flip above the selection when the bar, placed below it, would reach into the bottom chrome. */
+export function shouldFlip(belowY: number, barH: number, viewH: number, floor: number): boolean {
+  return belowY + BELOW_GAP + barH > viewH - floor;
+}
+
+function readAnchor(barH: number): Anchor | null {
   if (scene.selectedIds.length === 0) return null;
   const scale = scene.camera.scale;
   const frame = selectionFrame(scale);
@@ -86,13 +98,12 @@ function readAnchor(): Anchor | null {
   const below = toScreen((del.x + edit.x) / 2, (del.y + edit.y) / 2);
   const viewH = window.innerHeight;
   const floor = chromeBottomPx();
-  const flip = below.y > viewH - floor;
-  if (flip) {
+  if (shouldFlip(below.y, barH, viewH, floor)) {
     const top = rotateHandlePos(frame, scale);
     const above = toScreen(top.x, top.y);
     return { x: above.x, y: above.y - 18, flip: true };
   }
-  return { x: below.x, y: below.y + 22, flip: false };
+  return { x: below.x, y: below.y + BELOW_GAP, flip: false };
 }
 
 function Icon({ children }: { children: ReactNode }) {
@@ -215,7 +226,8 @@ export function SelectionBar({ floating = true }: { floating?: boolean }) {
   const editOpen = useUI((s) => s.selectionEditOpen);
   const info = inspect();
   const mod = modKey();
-  const anchor = floating && info.count > 0 ? readAnchor() : null;
+  const [barH, setBarH] = useState(0);
+  const anchor = floating && info.count > 0 ? readAnchor(barH) : null;
   const [colorOpen, setColorOpen] = useState(false);
   const [textColorOpen, setTextColorOpen] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
@@ -242,13 +254,15 @@ export function SelectionBar({ floating = true }: { floating?: boolean }) {
     const el = barRef.current;
     if (!el || !anchor) return;
     const rect = el.getBoundingClientRect();
+    const h = Math.round(rect.height);
+    if (h !== barH) setBarH(h);
     const pad = 8;
     let dx = 0;
     if (rect.left < pad) dx = pad - rect.left;
     else if (rect.right > window.innerWidth - pad) dx = window.innerWidth - pad - rect.right;
     const base = anchor.flip ? "translate(-50%, -100%)" : "translate(-50%, 0)";
     el.style.transform = dx ? `${base} translateX(${dx}px)` : base;
-  }, [anchor, floating]);
+  }, [anchor, floating, barH]);
 
   if (isTextEditing()) return null;
   if (!editOpen || info.count === 0) return null;
@@ -314,6 +328,22 @@ export function SelectionBar({ floating = true }: { floating?: boolean }) {
       onPointerDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.preventDefault()}
     >
+      {info.connectPair ? (
+        <button
+          type="button"
+          className={styles.segBtn}
+          aria-label="Connect"
+          title="Connect — Enter"
+          onClick={() => {
+            const shapes = selectedShapes().filter(isBindableShape);
+            const from = shapes[0];
+            const to = shapes[1];
+            if (from && to) linkShapes(from.id, to.id, null, null);
+          }}
+        >
+          Connect
+        </button>
+      ) : null}
       {info.hasInk && !info.hasText ? (
         <>
           <div className={styles.colorHost}>
@@ -429,19 +459,6 @@ export function SelectionBar({ floating = true }: { floating?: boolean }) {
           >
             {info.fill === "solid" ? "Solid" : info.fill === "tint" ? "Tint" : "Fill"}
           </button>
-          {info.fill === "solid" ? (
-            <button
-              type="button"
-              className={styles.action}
-              title="Hatch"
-              onClick={() => {
-                const next = info.fillHatch === "hachure" ? "cross-hatch" : info.fillHatch === "cross-hatch" ? "solid" : "hachure";
-                applyStyleToSelection({ fillHatch: next });
-              }}
-            >
-              {info.fillHatch === "hachure" ? "Hatch" : info.fillHatch === "cross-hatch" ? "Cross" : "Flat"}
-            </button>
-          ) : null}
         </>
       ) : null}
       {info.hasText && info.text ? (

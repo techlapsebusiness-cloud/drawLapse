@@ -13,7 +13,7 @@ function trailOptions() {
   return {
     size: STROKE_SIZE,
     simplify: 0.65,
-    streamline: 0.4,
+    streamline: 0,
     sizeMapping: (c: { pressure: number; totalLength: number; currentIndex: number }) => {
       const t = Math.max(0, 1 - (performance.now() - c.pressure) / DECAY_TIME);
       const l = (DECAY_LENGTH - Math.min(DECAY_LENGTH, c.totalLength - c.currentIndex)) / DECAY_LENGTH;

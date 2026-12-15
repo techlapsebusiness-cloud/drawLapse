@@ -81,6 +81,20 @@ test("missing and malformed fields are normalized", () => {
   assert.equal(doc.shapes.length, 1);
 });
 
+test("a pre-crisp document drops hatch and jitter fields", () => {
+  const doc = migrateDocument(
+    v1Doc({
+      version: 2,
+      shapes: [{ id: "s", fillHatch: "hachure", seed: 4 }],
+      connectors: [{ id: "c", seed: 9, route: "z" }],
+    }),
+  );
+  assert.equal(doc.version, SCHEMA_VERSION);
+  assert.equal("fillHatch" in (doc.shapes[0] ?? {}), false);
+  assert.equal("seed" in (doc.shapes[0] ?? {}), false);
+  assert.equal("seed" in (doc.connectors[0] ?? {}), false);
+});
+
 test("pendingMigrations reports steps for old documents only", () => {
   assert.equal(pendingMigrations(SCHEMA_VERSION).length, 0);
   assert.ok(pendingMigrations(MIN_SCHEMA_VERSION).length > 0);

@@ -13,7 +13,7 @@ type LessonCard = {
 
 const TRACKS = [
   { id: "getting-started", label: "Getting started" },
-  { id: "sketch", label: "Sketch" },
+  { id: "sketch", label: "Annotate" },
   { id: "connectors", label: "Connectors" },
   { id: "architecture", label: "Architecture" },
   { id: "live-replay", label: "Live and replay" },

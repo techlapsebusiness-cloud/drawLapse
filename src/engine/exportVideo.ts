@@ -41,8 +41,8 @@ export const VIDEO_SIZES: Record<VideoSizeId, { w: number; h: number; label: str
 
 export const DEFAULT_VIDEO: VideoExportSettings = {
   source: "drawing",
-  durationSec: 4,
-  size: "720p",
+  durationSec: 6,
+  size: "1080p",
   background: "theme",
   motion: true,
   motionScale: 1,

@@ -11,7 +11,7 @@ import { useUI } from "./store";
 import { BottomBar } from "./chrome/BottomBar";
 import { Hint } from "./chrome/Hint";
 import { PanelHost } from "./chrome/PanelHost";
-import { applyChromeBottom, safeAreaInsetBottom, useChrome } from "./chrome/useChrome";
+import { applyChromeBottom, safeAreaInsetBottom, selectionInSheet, useChrome } from "./chrome/useChrome";
 import { RadialToolbar } from "./radial/RadialToolbar";
 import { radialIsActive } from "./radial/useRadial";
 import styles from "./chrome/chrome.module.css";
@@ -55,7 +55,7 @@ export function Toolbar() {
     const watch = (el: Element | null): void => {
       if (!el || observed.has(el)) return;
       observed.add(el);
-      ro.observe(el);
+      ro.observe(el, { box: "border-box" });
     };
     const apply = (): void => {
       const bar = barRef.current;
@@ -95,7 +95,7 @@ export function Toolbar() {
       window.removeEventListener("resize", apply);
       window.visualViewport?.removeEventListener("resize", apply);
     };
-  }, [chrome.reduceMotion, chrome.barMode, chrome.panelMode, sheetSnap, panelOpen, searchOpen, tool, radialOn]);
+  }, [chrome.reduceMotion, chrome.barMode, chrome.sizeClass, sheetSnap, panelOpen, searchOpen, tool, radialOn]);
 
   const pickTool = (id: Tool): void => {
     if (id === "image") requestPickImage();
@@ -126,7 +126,7 @@ export function Toolbar() {
       className={styles.root}
       ref={rootRef}
       data-pointer={chrome.pointer}
-      data-panel={chrome.panelMode}
+      data-size={chrome.sizeClass}
       data-radial={radialOn ? "on" : "off"}
     >
       <input
@@ -138,7 +138,7 @@ export function Toolbar() {
         tabIndex={-1}
         onChange={(event) => void onPickFile(event)}
       />
-      {chrome.panelMode === "sheet" ? null : <SelectionBar />}
+      {selectionInSheet(chrome.sizeClass) ? null : <SelectionBar />}
       <PanelHost chrome={chrome} />
       {searchOpen ? (
         <form className={styles.search} data-chrome-search="" onSubmit={runSearch}>

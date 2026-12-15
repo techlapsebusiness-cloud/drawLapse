@@ -1082,7 +1082,6 @@ export function applyStyleToSelection(style: {
   size?: number;
   fill?: Shape["fill"];
   fillColor?: string;
-  fillHatch?: Shape["fillHatch"];
   stamp?: StampKind;
   dashed?: boolean;
   lineStyle?: Stroke["lineStyle"];
@@ -1107,7 +1106,6 @@ export function applyStyleToSelection(style: {
     }
     if (style.fill !== undefined) shape.fill = style.fill;
     if (style.fillColor !== undefined) shape.fillColor = style.fillColor;
-    if (style.fillHatch !== undefined) shape.fillHatch = style.fillHatch;
     if (style.opacity !== undefined) shape.opacity = style.opacity;
     if (style.locked !== undefined) {
       if (style.locked) shape.locked = true;

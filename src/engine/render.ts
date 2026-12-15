@@ -19,8 +19,8 @@ import {
   selectionFrame,
 } from "./selection";
 import { shapeLocalRect, strokeCenter } from "./shapes";
-import { currentPaper, wantsRough, roughCanvas, sketchOptions, arrowPathD, beginRoughPaint, endRoughPaint, sketchEllipse, pruneDrawableCache } from "./roughDraw";
-import { isPrintInkActive } from "./theme";
+import { activeGuides } from "./guides";
+import { GUIDE_COLOR, PAPER_THEMES, STROKE_DATA, STROKE_WIRE, gridStep, isPrintInkActive, printPageFillColor, type PaperTheme } from "./theme";
 import {
   arrowLabelMaxWidth,
   drawLaidLines,
@@ -29,6 +29,7 @@ import {
   textPad,
   textWrapWidth,
 } from "./text";
+import { portPreview } from "./connect";
 import { freehandInput } from "./ink";
 import { penStrokeOptions, predictedTipPoints, pressureCurve } from "./pen";
 import { lineStyleOf, polylineArcLength, styledInkPaths } from "./inkStyle";
@@ -39,8 +40,7 @@ import { resolveStampKind } from "./stamps";
 import { getCachedImage } from "./images";
 import { drawLaser, laserHasWork } from "./laser";
 import { bindLiveVisibility, drawLive, liveHasWork } from "./live";
-import { markFromStroke, strokeWeight } from "./mark";
-import { DPR_MAX, GRID_HIDE_ZOOM, GRID_SPACING } from "./types";
+import { DPR_MAX, GRID_HIDE_ZOOM } from "./types";
 import type { ArrowEnd, Camera, Connector, Point, Shape, StampKind, Stroke, TextStyle, Vec2 } from "./types";
 import { useUI } from "../ui/store";
 
@@ -243,7 +243,6 @@ export function paintScene(ctx: CanvasRenderingContext2D, opts: PaintSceneOpts):
     ctx.scale(opts.camera.scale, opts.camera.scale);
     const view = viewWorldAabb(opts.viewWidth, opts.viewHeight, opts.camera);
     const visible = spatialQuery(view);
-    beginRoughPaint(ctx);
     try {
       if (opts.grid) drawGrid(ctx, opts.camera, opts.viewWidth, opts.viewHeight);
       for (const shape of scene.shapes) {
@@ -274,10 +273,8 @@ export function paintScene(ctx: CanvasRenderingContext2D, opts: PaintSceneOpts):
         if (frame) drawSelection(ctx, frame);
       }
     } finally {
-      endRoughPaint();
       pruneStrokeOutlineCache();
       pruneConnectorCache();
-      pruneDrawableCache(new Set([...scene.shapes.map((s) => s.id), ...scene.strokes.map((s) => s.id)]));
     }
   });
 }
@@ -342,8 +339,65 @@ function drawWet(): void {
   }
   if (scene.draftBind) drawDraftBind(ctx);
   if (scene.draftShape) drawShape(ctx, easedDraftArrow(scene.draftShape));
+  drawPortPreview(ctx);
   if (scene.marquee) drawMarquee(ctx, scene.marquee);
   if (scene.lasso) drawLasso(ctx, scene.lasso);
+  drawGuideLines(ctx);
+}
+
+function currentPaper() {
+  const printFill = printPageFillColor();
+  if (printFill) return { ...PAPER_THEMES.paper, paper: printFill };
+  const theme = useUI.getState().paperTheme;
+  const id: PaperTheme = theme === "cream" ? "paper" : theme;
+  return PAPER_THEMES[id];
+}
+
+function drawGuideLines(ctx: CanvasRenderingContext2D): void {
+  const guides = activeGuides();
+  if (guides.length === 0) return;
+  ctx.save();
+  ctx.strokeStyle = GUIDE_COLOR;
+  ctx.lineWidth = 1 / Math.max(scene.camera.scale, 0.2);
+  ctx.setLineDash([4 / scene.camera.scale, 3 / scene.camera.scale]);
+  for (const line of guides) {
+    ctx.beginPath();
+    ctx.moveTo(line.x1, line.y1);
+    ctx.lineTo(line.x2, line.y2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPortPreview(ctx: CanvasRenderingContext2D): void {
+  const preview = portPreview();
+  if (!preview || preview.points.length < 2) return;
+  ctx.save();
+  ctx.strokeStyle = preview.color;
+  ctx.lineWidth = Math.max(1.25, preview.size);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  const first = preview.points[0];
+  if (!first) {
+    ctx.restore();
+    return;
+  }
+  ctx.moveTo(first.x, first.y);
+  for (let i = 1; i < preview.points.length; i++) {
+    const point = preview.points[i];
+    if (point) ctx.lineTo(point.x, point.y);
+  }
+  ctx.stroke();
+  if (preview.targetId) {
+    const shape = getShapeById(preview.targetId);
+    if (shape) {
+      ctx.strokeStyle = "#6965db";
+      ctx.lineWidth = 2.5 / Math.max(scene.camera.scale, 0.2);
+      drawBindOutline(ctx, shape);
+    }
+  }
+  ctx.restore();
 }
 
 function easedDraftArrow(shape: Shape): Shape {
@@ -437,15 +491,16 @@ function drawGrid(
 ): void {
   if (camera.scale < GRID_HIDE_ZOOM) return;
 
+  const step = gridStep(camera.scale);
   const topLeft = toWorld(0, 0, camera);
   const bottomRight = toWorld(width, height, camera);
-  const startX = Math.floor(topLeft.x / GRID_SPACING) * GRID_SPACING;
-  const startY = Math.floor(topLeft.y / GRID_SPACING) * GRID_SPACING;
+  const startX = Math.floor(topLeft.x / step) * step;
+  const startY = Math.floor(topLeft.y / step) * step;
   const radius = 1.15 / camera.scale;
 
   ctx.fillStyle = currentPaper().grid;
-  for (let x = startX; x <= bottomRight.x + GRID_SPACING; x += GRID_SPACING) {
-    for (let y = startY; y <= bottomRight.y + GRID_SPACING; y += GRID_SPACING) {
+  for (let x = startX; x <= bottomRight.x + step; x += step) {
+    for (let y = startY; y <= bottomRight.y + step; y += step) {
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
@@ -663,7 +718,8 @@ function drawNibTip(ctx: CanvasRenderingContext2D, tip: Point, size: number, col
 function strokeStyle(ctx: CanvasRenderingContext2D, color: string, size: number): void {
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
-  ctx.lineWidth = Math.max(1.4, size * 0.55);
+  void size;
+  ctx.lineWidth = 1;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
 }
@@ -713,25 +769,6 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape): void {
 function drawShapeRaw(ctx: CanvasRenderingContext2D, shape: Shape): void {
   strokeStyle(ctx, shape.color, shape.size);
   const fill = fillForShape(shape);
-  const sketch =
-    wantsRough() &&
-    shape.kind !== "image" &&
-    shape.kind !== "text" &&
-    !(shape.kind === "stamp" && shape.stampStyle === "arch");
-  const hatch = shape.fillHatch === "hachure" || shape.fillHatch === "cross-hatch" ? shape.fillHatch : "solid";
-  if (sketch && shape.kind === "circle") {
-    sketchEllipse(
-      ctx,
-      shape.id,
-      shape.cx,
-      shape.cy,
-      Math.max(2, shape.rx * 2),
-      Math.max(2, shape.ry * 2),
-      sketchOptions(shape.id, shape.color, shape.size, fill, false, undefined, hatch),
-    );
-    drawShapeLabel(ctx, shape);
-    return;
-  }
   if (shape.kind === "circle") {
     ctx.beginPath();
     ctx.ellipse(shape.cx, shape.cy, Math.max(1, shape.rx), Math.max(1, shape.ry), 0, 0, Math.PI * 2);
@@ -781,23 +818,13 @@ function drawShapeRaw(ctx: CanvasRenderingContext2D, shape: Shape): void {
     return;
   }
   if (shape.kind === "note" || shape.kind === "frame" || shape.kind === "rect" || shape.kind === "stamp") {
-    if (sketch) {
-      roughCanvas(ctx).rectangle(
-        shape.x,
-        shape.y,
-        shape.w,
-        shape.h,
-        sketchOptions(shape.id, shape.color, shape.size, fill, shape.kind === "frame"),
-      );
-    } else {
-      if (shape.kind === "frame") ctx.setLineDash([10, 6]);
-      if (fill) {
-        ctx.fillStyle = fill;
-        ctx.fillRect(shape.x, shape.y, shape.w, shape.h);
-      }
-      ctx.strokeRect(shape.x, shape.y, shape.w, shape.h);
-      ctx.setLineDash([]);
+    if (shape.kind === "frame") ctx.setLineDash([10, 6]);
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(shape.x, shape.y, shape.w, shape.h);
     }
+    ctx.strokeRect(shape.x, shape.y, shape.w, shape.h);
+    ctx.setLineDash([]);
     if (shape.kind === "stamp" && shape.stamp) drawStampIcon(ctx, shape.stamp, shape);
     drawShapeLabel(ctx, shape);
     return;
@@ -806,25 +833,18 @@ function drawShapeRaw(ctx: CanvasRenderingContext2D, shape: Shape): void {
     const verts = shape.vertices;
     const first = verts[0];
     if (!first) return;
-    if (sketch) {
-      roughCanvas(ctx).polygon(
-        verts.map((v) => [v.x, v.y]),
-        sketchOptions(shape.id, shape.color, shape.size, fill),
-      );
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(first.x, first.y);
-      for (let i = 1; i < verts.length; i++) {
-        const v = verts[i];
-        if (v) ctx.lineTo(v.x, v.y);
-      }
-      ctx.closePath();
-      if (fill) {
-        ctx.fillStyle = fill;
-        ctx.fill();
-      }
-      ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(first.x, first.y);
+    for (let i = 1; i < verts.length; i++) {
+      const v = verts[i];
+      if (v) ctx.lineTo(v.x, v.y);
     }
+    ctx.closePath();
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    ctx.stroke();
     drawShapeLabel(ctx, shape);
     return;
   }
@@ -924,33 +944,6 @@ function drawStampIcon(
 
 function drawCylinder(ctx: CanvasRenderingContext2D, shape: Shape & { kind: "cylinder" }): void {
   const { x, y, w, h } = shape;
-  if (wantsRough()) {
-    const rc = roughCanvas(ctx);
-    const stroke = sketchOptions(shape.id, shape.color, shape.size, fillForShape(shape));
-    const line = { ...stroke, fill: undefined };
-    if (h >= w) {
-      const rx = w / 2;
-      const ry = Math.min(w * 0.22, h * 0.18);
-      const cx = x + rx;
-      const top = y + ry;
-      const bot = y + h - ry;
-      rc.ellipse(cx, top, w, ry * 2, stroke);
-      rc.ellipse(cx, bot, w, ry * 2, line);
-      rc.line(x, top, x, bot, line);
-      rc.line(x + w, top, x + w, bot, line);
-    } else {
-      const ry = h / 2;
-      const rx = Math.min(h * 0.22, w * 0.18);
-      const cy = y + ry;
-      const left = x + rx;
-      const right = x + w - rx;
-      rc.ellipse(left, cy, rx * 2, h, stroke);
-      rc.ellipse(right, cy, rx * 2, h, line);
-      rc.line(left, y, right, y, line);
-      rc.line(left, y + h, right, y + h, line);
-    }
-    return;
-  }
   if (h >= w) {
     const rx = w / 2;
     const ry = Math.min(w * 0.22, h * 0.18);
@@ -1013,7 +1006,7 @@ function drawArrowHead(
   const dy = tip.y - from.y;
   const len = Math.hypot(dx, dy);
   if (len < 0.5) return;
-  const head = markFromStroke(size);
+  const head = Math.min(14, Math.max(9, size * 2.4));
   const wing = head * 0.52;
   const ux = dx / len;
   const uy = dy / len;
@@ -1051,10 +1044,10 @@ function drawArrowPath(
     const b = points[i]!;
     len += Math.hypot(b.x - a.x, b.y - a.y);
   }
-  if (len < 8) return;
+  if (len < 8 && (opts.hostId === undefined || len < 0.5)) return;
 
   strokeStyle(ctx, opts.color, opts.size);
-  ctx.lineWidth = strokeWeight(opts.size);
+  ctx.lineWidth = opts.size >= 8 ? STROKE_DATA : STROKE_WIRE;
   const mid = connectorMid(points);
   const editing = opts.hostId !== undefined && scene.editingId === opts.hostId;
   const label = opts.text?.trim() ?? "";
@@ -1076,36 +1069,19 @@ function drawArrowPath(
     boxH = layout.h + 8;
   }
 
-  if (wantsRough()) {
-    const d = arrowPathD(points, opts.curveControl);
-    if (d) {
-      roughCanvas(ctx).path(
-        d,
-        sketchOptions(
-          opts.hostId ?? "arrow",
-          opts.color,
-          opts.size,
-          null,
-          opts.dashed,
-          strokeWeight(opts.size),
-        ),
-      );
-    }
+  if (opts.dashed) ctx.setLineDash([10, 7]);
+  ctx.beginPath();
+  ctx.moveTo(start.x, start.y);
+  if (opts.curveControl) {
+    ctx.quadraticCurveTo(opts.curveControl.x, opts.curveControl.y, end.x, end.y);
   } else {
-    if (opts.dashed) ctx.setLineDash([10, 7]);
-    ctx.beginPath();
-    ctx.moveTo(start.x, start.y);
-    if (opts.curveControl) {
-      ctx.quadraticCurveTo(opts.curveControl.x, opts.curveControl.y, end.x, end.y);
-    } else {
-      for (let i = 1; i < points.length; i++) {
-        const p = points[i]!;
-        ctx.lineTo(p.x, p.y);
-      }
+    for (let i = 1; i < points.length; i++) {
+      const p = points[i]!;
+      ctx.lineTo(p.x, p.y);
     }
-    ctx.stroke();
-    ctx.setLineDash([]);
   }
+  ctx.stroke();
+  ctx.setLineDash([]);
 
   if (opts.endArrow !== "none") {
     const prev = opts.curveControl ?? headDirFrom(points, points.length - 1, start);
@@ -1118,7 +1094,9 @@ function drawArrowPath(
 
   if (!label || editing) return;
   ctx.save();
-  ctx.fillStyle = currentPaper().paper;
+  ctx.fillStyle = currentPaper().ui;
+  ctx.strokeStyle = currentPaper().border;
+  ctx.lineWidth = 1;
   const x = mid.x - boxW / 2;
   const y = mid.y - boxH / 2;
   const r = Math.min(6, boxH / 2);
@@ -1133,6 +1111,7 @@ function drawArrowPath(
   ctx.lineTo(x, y + r);
   ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.fill();
+  ctx.stroke();
   const ty = mid.y - ((layout.lines.length - 1) * layout.lineH) / 2;
   drawLaidLines(ctx, layout.lines, ty, layout.lineH, style, {
     left: x + 8,

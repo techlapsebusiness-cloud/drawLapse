@@ -1,8 +1,10 @@
+import { useRef } from "react";
 import { PAPER_THEME_LIST, type PaperTheme } from "../engine/theme";
 import { useUI } from "./store";
+import { useFocusTrap } from "./useFocusTrap";
 import styles from "./ExportDialog.module.css";
 
-const THEME_ORDER: PaperTheme[] = ["night", "cream", "paper"];
+const THEME_ORDER: PaperTheme[] = ["night", "paper"];
 
 export function SettingsDialog() {
   const open = useUI((s) => s.settingsOpen);
@@ -19,6 +21,8 @@ function SettingsBody() {
   const tiltShading = useUI((s) => s.tiltShading);
   const setTiltShading = useUI((s) => s.setTiltShading);
   const close = () => setOpen(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, true);
   const themes = THEME_ORDER.map((id) => PAPER_THEME_LIST.find((theme) => theme.id === id)).filter(
     (theme): theme is (typeof PAPER_THEME_LIST)[number] => theme !== undefined,
   );
@@ -26,6 +30,7 @@ function SettingsBody() {
   return (
     <div className={styles.overlay} role="presentation" onClick={close}>
       <div
+        ref={dialogRef}
         className={styles.panel}
         role="dialog"
         aria-modal="true"

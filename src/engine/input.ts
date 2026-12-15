@@ -4,7 +4,7 @@ import { arrowMinWorld, placeBoxFor } from "./placeSize";
 import { applyRedo, applyUndo } from "./commands";
 import { pushOp } from "./history";
 import { hitTestConnectors, hitTestShapes, hitTestStrokes } from "./hit";
-import { attachPoint, pointHitsShape, resolveBindEnd } from "./recognize";
+import { attachPoint, isBindableShape, pointHitsShape, resolveBindEnd } from "./recognize";
 import { normalizeAngle, polylineLength, snapAngle, unwrapAngle } from "./geom";
 import { strokeBboxPad } from "./inkStyle";
 import { clearWetCanvas, getViewportSize, paintCommittedStroke } from "./render";
@@ -15,6 +15,7 @@ import { adoptIntoFrames, bringForward, sendBack, zoomToSelection } from "./layo
 import { fitToContent } from "./camera";
 import { openDocumentFile, saveDocumentFile } from "./persist";
 import {
+  beginTextEdit,
   beginTextEditAt,
   commitTextEdit,
   disposeTextEdit,
@@ -69,7 +70,9 @@ import {
 } from "./selection";
 import { enterGroupAt, expandToGroups, groupSelection, ungroupSelection } from "./groups";
 import { defaultCurveBend } from "./connectors";
-import { archStampOrigin, snapMoveFromOrigin } from "./snap";
+import { clearQuickAdd, currentQuickAdd, isPortDragging, linkShapes, promoteStroke, setHoverShape } from "./connect";
+import { clearGuides, setGuides, snapBoxToPeers } from "./guides";
+import { archStampOrigin, shapeOrigin, snapMoveFromOrigin } from "./snap";
 import { internShapeImages } from "./imageIntern";
 import {
   commitImage,
@@ -101,6 +104,7 @@ import {
 } from "./laser";
 import type { Point, SceneItem, ShapeKind, StampKind, Vec2 } from "./types";
 import { flyoutDigitIndex, isTypingTarget, toolFromCode } from "../shortcuts";
+import { noteRecent } from "../ui/arch/recent";
 import { isShapeGroupTool, SELECT_MODES, SHAPE_GROUP, useUI } from "../ui/store";
 
 const PALM_GRACE_MS = 700;
@@ -153,6 +157,7 @@ type Gesture =
       lastAz?: number;
     }
   | { kind: "laser"; pointerId: number; lastSx: number; lastSy: number }
+  | { kind: "arrow"; pointerId: number; downSx: number; downSy: number }
   | {
       kind: "erase";
       pointerId: number;
@@ -235,6 +240,15 @@ type Gesture =
       lastSy: number;
     };
 
+/** Screen travel that turns an arrow press into a drag. Less than this arms a two-click arrow. */
+const ARROW_DRAG_PX = 6;
+
+/** Ports and the quick-add popup handle their own events; the canvas must not capture them. */
+export function fromOverlay(event: { target: EventTarget | null }): boolean {
+  const target = event.target as { closest?: (selector: string) => unknown } | null;
+  return typeof target?.closest === "function" && Boolean(target.closest("[data-ic-overlay]"));
+}
+
 function localPoint(
   el: HTMLElement,
   e: { clientX: number; clientY: number },
@@ -294,7 +308,8 @@ export function placeArchStamp(kind: StampKind, wx: number, wy: number): void {
   pushOp({ type: "add", item: { bucket: "shapes", value: shape } });
   markPaperDirty();
   useUI.getState().setStamp(kind);
-  useUI.getState().setTool("select");
+  noteRecent(kind);
+  if (!useUI.getState().toolLocked) useUI.getState().setTool("select");
   useUI.getState().collapseTransientPanel();
 }
 
@@ -366,7 +381,8 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   };
 
   const finishPlacement = (): void => {
-    useUI.getState().setTool("select");
+    const ui = useUI.getState();
+    if (ui.tool !== "arrow" && !ui.toolLocked) ui.setTool("select");
     lastTap = { t: 0, x: 0, y: 0 };
     suppressTap = true;
     ignoreTextUntil = performance.now() + 400;
@@ -538,6 +554,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     source: SampleSource,
   ): void => {
     const ui = useUI.getState();
+    if (arrowStart || scene.draftShape || scene.draftBind) resetArrowAim();
     scene.wetPredicted = [];
     scene.wetStroke = {
       id: newStrokeId(),
@@ -570,6 +587,13 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       return;
     }
     wet.bbox = computeBbox(wet.points, strokeBboxPad(wet));
+    if (promoteStroke(wet.points)) {
+      scene.wetStroke = null;
+      scene.wetPredicted = [];
+      clearWetCanvas();
+      gesture = { kind: "idle" };
+      return;
+    }
     const ui = useUI.getState();
     scene.strokes.push(wet);
     spatialInsertBox(wet.id, wet.bbox);
@@ -706,7 +730,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     for (const id of scene.selectedIds) {
       const shape = getShapeById(id);
       if (!shape) continue;
-      origin = archStampOrigin(shape);
+      origin = shapeOrigin(shape) ?? archStampOrigin(shape);
       if (origin) break;
     }
     gesture = {
@@ -838,26 +862,41 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     if (!bothBound && Math.hypot(end.x - start.x, end.y - start.y) < arrowMinWorld()) return false;
     const ui = useUI.getState();
     const ends = ui.connectorEnds;
+    const style = {
+      color: ui.color,
+      size: ui.nibSize,
+      dashed: ui.connectorDashed,
+      startArrow: ends === "both" ? ("arrow" as const) : ("none" as const),
+      endArrow: ends === "none" ? ("none" as const) : ("arrow" as const),
+    };
     const item: SceneItem = {
       bucket: "connectors",
-      value: {
-        id: newStrokeId(),
-        // Bound ends omit coordinates so connectorEnds re-resolves them as shapes move.
-        fromId: from.bind?.id,
-        toId: endBind?.id,
-        start: from.bind ? undefined : { x: start.x, y: start.y },
-        end: endBind ? undefined : end,
-        color: ui.color,
-        size: ui.nibSize,
-        dashed: ui.connectorDashed,
-        route: ui.connectorRoute,
-        bend:
-          ui.connectorRoute === "curve"
-            ? defaultCurveBend({ x: start.x, y: start.y }, end)
-            : undefined,
-        startArrow: ends === "both" ? "arrow" : "none",
-        endArrow: ends === "none" ? "none" : "arrow",
-      },
+      value:
+        bothBound && from.bind && endBind
+          ? {
+              id: newStrokeId(),
+              // Same record a port drag writes: both sides face each other and follow their shapes.
+              fromId: from.bind.id,
+              toId: endBind.id,
+              fromSide: null,
+              toSide: null,
+              route: "z",
+              ...style,
+            }
+          : {
+              id: newStrokeId(),
+              // Bound ends omit coordinates so connectorEnds re-resolves them as shapes move.
+              fromId: from.bind?.id,
+              toId: endBind?.id,
+              start: from.bind ? undefined : { x: start.x, y: start.y },
+              end: endBind ? undefined : end,
+              route: ui.connectorRoute,
+              bend:
+                ui.connectorRoute === "curve"
+                  ? defaultCurveBend({ x: start.x, y: start.y }, end)
+                  : undefined,
+              ...style,
+            },
     };
     scene.connectors.push(item.value);
     pushOp({ type: "add", item });
@@ -982,6 +1021,29 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       nextDx = snapped.x;
       nextDy = snapped.y;
     }
+    const frame = selectionFrame(scene.camera.scale);
+    if (frame && !altHeld) {
+      const proposed = {
+        x: frame.cx - frame.w / 2 + (nextDx - move.dx),
+        y: frame.cy - frame.h / 2 + (nextDy - move.dy),
+        w: frame.w,
+        h: frame.h,
+      };
+      const peers = scene.shapes
+        .filter((shape) => !scene.selectedIds.includes(shape.id) && shape.kind !== "arrow")
+        .map((shape) => ({
+          x: shape.bbox[0],
+          y: shape.bbox[1],
+          w: shape.bbox[2] - shape.bbox[0],
+          h: shape.bbox[3] - shape.bbox[1],
+        }));
+      const guided = snapBoxToPeers(proposed, peers, scene.camera.scale);
+      nextDx += guided.dx;
+      nextDy += guided.dy;
+      setGuides(guided.guides);
+    } else {
+      clearGuides();
+    }
     const applyX = nextDx - move.dx;
     const applyY = nextDy - move.dy;
     if (applyX === 0 && applyY === 0) return;
@@ -1003,6 +1065,8 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       });
     }
     adoptIntoFrames();
+    clearGuides();
+    markPaperDirty();
     gesture = { kind: "idle" };
   };
 
@@ -1106,6 +1170,10 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       local.y - gesture.offsetY,
       lockAspect,
     );
+    if (!altHeld) {
+      next.w = Math.max(8, Math.round(next.w / 8) * 8);
+      next.h = Math.max(8, Math.round(next.h / 8) * 8);
+    }
     scaleSelection(gesture.startBox, next);
     markPaperDirty();
   };
@@ -1321,6 +1389,10 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   };
 
   const syncSelectCursor = (wx: number, wy: number): void => {
+    if (isPortDragging()) {
+      el.style.cursor = "crosshair";
+      return;
+    }
     if (useUI.getState().tool !== "select") {
       el.style.cursor = "";
       return;
@@ -1349,10 +1421,12 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
 
   const onPointerDown = (event: PointerEvent): void => {
     if (event.target instanceof HTMLTextAreaElement) return;
+    if (fromOverlay(event)) return;
     if (event.target instanceof Element && event.target.closest("[data-ic-radial]")) return;
     if (event.target instanceof Element && event.target.closest("[data-selection-bar]")) return;
     if (isTextEditing()) commitTextEdit();
     noteInteraction();
+    setHoverShape(null);
 
     event.preventDefault();
     useUI.getState().setContextMenu(null);
@@ -1426,6 +1500,16 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     }
 
     const world = toWorld(screen.x, screen.y);
+    if (ui.connectFromId) {
+      const hit = hitSelectable(world.x, world.y);
+      const shape = hit?.bucket === "shapes" ? getShapeById(hit.id) : undefined;
+      if (shape && isBindableShape(shape) && shape.id !== ui.connectFromId) {
+        linkShapes(ui.connectFromId, shape.id, null, null);
+      }
+      ui.setConnectFrom(null);
+      gesture = { kind: "idle" };
+      return;
+    }
     const additive = event.shiftKey || shiftHeld;
     const duplicate = event.altKey || altHeld;
     const wantsText =
@@ -1477,8 +1561,15 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
 
     if (ui.tool === "arrow") {
       el.style.cursor = "crosshair";
+      if (arrowStart) {
+        onArrowClick(world.x, world.y);
+        gesture = { kind: "idle" };
+        return;
+      }
+      scene.wetStroke = null;
+      scene.wetPredicted = [];
       onArrowClick(world.x, world.y);
-      gesture = { kind: "idle" };
+      gesture = { kind: "arrow", pointerId: event.pointerId, downSx: screen.x, downSy: screen.y };
       return;
     }
 
@@ -1503,6 +1594,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   };
 
   const onPointerMove = (event: PointerEvent): void => {
+    if (gesture.kind === "idle" && fromOverlay(event)) return;
     noteInteraction();
     const screen = localPoint(el, event);
     if (longPressOrigin && Math.hypot(screen.x - longPressOrigin.x, screen.y - longPressOrigin.y) > 10) {
@@ -1574,6 +1666,15 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       return;
     }
 
+    if (gesture.kind === "arrow" && gesture.pointerId === event.pointerId) {
+      const samples = coalescedSamples(event);
+      const last = samples[samples.length - 1] ?? event;
+      const p = localPoint(el, last);
+      const world = toWorld(p.x, p.y);
+      previewArrowEnd(world.x, world.y);
+      return;
+    }
+
     if (gesture.kind === "create" && gesture.pointerId === event.pointerId) {
       const world = toWorld(screen.x, screen.y);
       updateCreate(world.x, world.y);
@@ -1637,8 +1738,17 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       return;
     }
 
+    if (gesture.kind === "idle" && isPortDragging()) return;
+
     if (gesture.kind === "idle") {
       const world = toWorld(screen.x, screen.y);
+      const coarse =
+        typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+      if (!coarse && event.pointerType !== "touch") {
+        const hit = hitSelectable(world.x, world.y);
+        const shape = hit?.bucket === "shapes" ? getShapeById(hit.id) : undefined;
+        setHoverShape(shape && isBindableShape(shape) ? shape.id : null);
+      }
       if (useUI.getState().tool === "arrow") {
         el.style.cursor = "crosshair";
         if (arrowStart) previewArrowEnd(world.x, world.y);
@@ -1650,6 +1760,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   };
 
   const endPointer = (event: PointerEvent): void => {
+    if (gesture.kind === "idle" && fromOverlay(event)) return;
     cancelLongPress();
     if (event.pointerType === "pen") {
       if (stylusTouchIds.size === 0) {
@@ -1676,13 +1787,28 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
     if (gesture.kind === "draw" && gesture.pointerId === event.pointerId) {
       appendPointerSamples(event, "pointer");
       commitDraw();
+    } else if (gesture.kind === "arrow" && gesture.pointerId === event.pointerId) {
+      const travel = Math.hypot(tapScreen.x - gesture.downSx, tapScreen.y - gesture.downSy);
+      gesture = { kind: "idle" };
+      if (event.type === "pointercancel") {
+        resetArrowAim();
+      } else if (travel >= ARROW_DRAG_PX && arrowStart) {
+        const world = toWorld(tapScreen.x, tapScreen.y);
+        const endHit = resolveBindEnd(scene.shapes, world.x, world.y, arrowStart.bind?.id);
+        const endBind = endHit ? { id: endHit.id, point: endHit.point } : null;
+        const made = commitArrow(arrowStart, world, endBind);
+        resetArrowAim();
+        if (made) finishPlacement();
+      }
     } else if (gesture.kind === "create" && gesture.pointerId === event.pointerId) {
       const world = toWorld(localPoint(el, event).x, localPoint(el, event).y);
       commitCreate(world.x, world.y);
     } else if (gesture.kind === "move" && gesture.pointerId === event.pointerId) {
       commitMove();
+      markSelectionChanged();
     } else if (gesture.kind === "resize" && gesture.pointerId === event.pointerId) {
       commitResize();
+      markSelectionChanged();
     } else if (gesture.kind === "bend" && gesture.pointerId === event.pointerId) {
       commitBend();
     } else if (gesture.kind === "endpoint" && gesture.pointerId === event.pointerId) {
@@ -1724,12 +1850,18 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       }
     }
 
+    if (wasClick && isDoubleTap(tapScreen.x, tapScreen.y)) {
+      const world = toWorld(tapScreen.x, tapScreen.y);
+      const hit = hitSelectable(world.x, world.y);
+      if (hit?.bucket === "connectors") beginTextEdit(el, { bucket: "connectors", id: hit.id });
+    }
     if (wasClick && !suppressTap) noteTap(tapScreen.x, tapScreen.y);
     suppressTap = false;
     if (gesture.kind === "idle") syncCursor(el);
   };
 
   const onWheel = (event: WheelEvent): void => {
+    if (fromOverlay(event)) return;
     if (isTextEditing()) commitTextEdit();
     event.preventDefault();
     noteInteraction();
@@ -1756,6 +1888,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   };
 
   const onContextMenu = (event: MouseEvent): void => {
+    if (fromOverlay(event)) return;
     event.preventDefault();
     const p = localPoint(el, event);
     openContext(p.x, p.y);
@@ -1998,6 +2131,19 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
 
     if (event.code === "Escape") {
       event.preventDefault();
+      if (currentQuickAdd()) {
+        clearQuickAdd();
+        return;
+      }
+      const locked = useUI.getState();
+      if (locked.connectFromId) {
+        locked.setConnectFrom(null);
+        return;
+      }
+      if (locked.toolLocked) {
+        useUI.setState({ toolLocked: false });
+        return;
+      }
       if (arrowStart || scene.draftBind) {
         resetArrowAim();
         return;
@@ -2045,6 +2191,17 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
       clearLaserTrails();
       clearSelection();
       return;
+    }
+
+    if (event.code === "Enter" && !meta && gesture.kind === "idle") {
+      const shapes = selectedShapes().filter(isBindableShape);
+      if (shapes.length === 2) {
+        event.preventDefault();
+        const from = shapes[0];
+        const to = shapes[1];
+        if (from && to) linkShapes(from.id, to.id, null, null);
+        return;
+      }
     }
 
     if (event.repeat && (event.code === "ArrowLeft" || event.code === "ArrowRight" || event.code === "ArrowUp" || event.code === "ArrowDown")) {
@@ -2201,6 +2358,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   };
 
   const onTouchStart = (event: TouchEvent): void => {
+    if (fromOverlay(event)) return;
     const apple = isAppleTouchDevice();
     let consumed = false;
     for (const touch of Array.from(event.changedTouches)) {
@@ -2215,6 +2373,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   };
 
   const onTouchMove = (event: TouchEvent): void => {
+    if (gesture.kind !== "draw" && fromOverlay(event)) return;
     const apple = isAppleTouchDevice();
     let consumed = false;
     for (const touch of Array.from(event.changedTouches)) {
@@ -2229,6 +2388,7 @@ export function bindInput(el: HTMLElement, opts?: BindInputOpts): () => void {
   };
 
   const onTouchEnd = (event: TouchEvent): void => {
+    if (gesture.kind !== "draw" && fromOverlay(event)) return;
     const apple = isAppleTouchDevice();
     let consumed = false;
     for (const touch of Array.from(event.changedTouches)) {

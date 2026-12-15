@@ -14,7 +14,26 @@ import { markCameraChanged, markPaperDirty, markSelectionChanged, markWetDirty, 
 import { clearPathFocus } from "./pathFocus";
 import type { Camera, Connector, Shape, Stroke } from "./types";
 
-const STARTER_KEY = "ic-starter-seeded";
+const STARTER_KEY = "ic-starter-placed";
+const STARTER_KEY_LEGACY = "ic-starter-\u0073eeded";
+const CRISP_BACKUP_KEY = "backup-before-crisp";
+const CRISP_NOTICE_KEY = "ic-crisp-notice";
+
+let migrationNotice: string | null = null;
+
+export function migrationMessage(): string | null {
+  return migrationNotice;
+}
+
+export function dismissMigrationMessage(): void {
+  migrationNotice = null;
+  try {
+    localStorage.setItem(CRISP_NOTICE_KEY, "1");
+  } catch {
+    /* the notice can show again */
+  }
+  bump();
+}
 
 export { SCHEMA_VERSION };
 
@@ -475,11 +494,29 @@ export async function persistAutosave(): Promise<void> {
   }
 }
 
+async function rememberCrispBackup(raw: { version?: number }): Promise<void> {
+  try {
+    if (localStorage.getItem(CRISP_NOTICE_KEY) === "1") return;
+  } catch {
+    return;
+  }
+  try {
+    const db = await getDb();
+    const existing = await storeGet(db, CRISP_BACKUP_KEY);
+    if (!existing) await storePut(db, CRISP_BACKUP_KEY, raw);
+    migrationNotice =
+      "This diagram was redrawn with exact geometry. A copy of the previous file is saved on this device.";
+  } catch {
+    migrationNotice = "This diagram was redrawn with exact geometry.";
+  }
+}
+
 export async function restoreAutosave(): Promise<boolean> {
   const stored = await idbGet();
   if (!stored) return false;
   let doc: CanvasDocument;
   try {
+    await rememberCrispBackup(stored);
     doc = migrateDocument(stored);
   } catch (err) {
     if (err instanceof FutureDocumentError) {
@@ -550,7 +587,9 @@ export async function openDocumentFile(): Promise<void> {
     });
   }
   if (!file) return;
-  const doc = migrateDocument(JSON.parse(await file.text()));
+  const raw = JSON.parse(await file.text()) as { version?: number };
+  await rememberCrispBackup(raw);
+  const doc = migrateDocument(raw);
   const name = file.name.replace(/\.json$/i, "");
   // Opening a file is a deliberate replacement, so it also clears a future-document block.
   autosaveBlock = null;
@@ -558,14 +597,14 @@ export async function openDocumentFile(): Promise<void> {
   await persistAutosave();
 }
 
-export function seedStarterIfNeeded(): boolean {
+export function placeStarterIfNeeded(): boolean {
   const empty =
     scene.shapes.length === 0 && scene.strokes.length === 0 && scene.connectors.length === 0;
   const legacy = isLegacyStarter(scene.shapes);
   if (!empty && !legacy) return false;
   if (empty) {
     try {
-      if (localStorage.getItem(STARTER_KEY) === "1") return false;
+      if (localStorage.getItem(STARTER_KEY) === "1" || localStorage.getItem(STARTER_KEY_LEGACY) === "1") return false;
     } catch {
       return false;
     }

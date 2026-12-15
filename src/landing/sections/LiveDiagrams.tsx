@@ -38,7 +38,7 @@ export function LiveDiagrams() {
             </span>
           </div>
           <div className="card">
-            <strong>Sketch stamps</strong>
+            <strong>Component motion</strong>
             <span>
               Soft elliptical pulse, phase unique per stamp. Animation pauses when the tab is hidden.
             </span>

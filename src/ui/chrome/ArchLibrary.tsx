@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { applyStyleToSelection } from "../../engine/selection";
 import { ARCH_REGISTRY, ARCH_STAMP_GROUPS, filterArchGroups, searchPlaceholder, type GroupId } from "../../engine/stamps";
 import type { StampKind, Tool } from "../../engine/types";
@@ -9,10 +9,18 @@ import {
   toggleCollapsed,
   writeCollapsedGroups,
 } from "./archCollapsed";
+import { placeTemplate, placeZone, TEMPLATES, ZONES } from "../../engine/templates";
+import { readRecent, recentEpoch, subscribeRecent } from "../arch/recent";
 import { useStampGesture } from "../arch/useStampGesture";
 import { ArchGlyph } from "./ArchGlyph";
+import { useUI, type SheetSnap } from "../store";
 import type { Chrome } from "./useChrome";
 import styles from "./chrome.module.css";
+
+/** Three columns only when the sheet is at Full, at every class. */
+export function archColumns(snap: SheetSnap): 2 | 3 {
+  return snap === "full" ? 3 : 2;
+}
 
 export function ArchLibrary({
   chrome,
@@ -35,6 +43,7 @@ export function ArchLibrary({
   initialQuery?: string;
   initialCollapsed?: readonly GroupId[];
 }) {
+  const cols = archColumns(useUI((s) => s.sheetSnap));
   const [query, setQuery] = useState(initialQuery);
   const [collapsed, setCollapsed] = useState<readonly GroupId[]>(() =>
     initialCollapsed ? [...initialCollapsed] : readCollapsedGroups(),
@@ -73,6 +82,8 @@ export function ArchLibrary({
     applyStyleToSelection({ stamp: id });
   };
   const gesture = useStampGesture({ onTap: arm });
+  useSyncExternalStore(subscribeRecent, recentEpoch, recentEpoch);
+  const recent = readRecent().slice(0, 3);
 
   const jumpTo = (id: GroupId): void => {
     setQuery("");
@@ -125,8 +136,39 @@ export function ArchLibrary({
             </button>
           ))}
         </div>
+        {recent.length > 0 ? (
+          <div className={styles.archChips} aria-label="Recent">
+            {recent.map((id) => {
+              const stamp = ARCH_REGISTRY.find((item) => item.id === id);
+              if (!stamp) return null;
+              return (
+                <button key={id} type="button" className={styles.archChip} onClick={() => arm(id)}>
+                  {stamp.name}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
       <p className={styles.hintText}>Click a component, then click once to place it.</p>
+      {searching ? null : (
+        <>
+          <div className={styles.archChips} aria-label="Templates">
+            {TEMPLATES.map((item) => (
+              <button key={item.id} type="button" className={styles.archChip} onClick={() => placeTemplate(item.id)}>
+                {item.name}
+              </button>
+            ))}
+          </div>
+          <div className={styles.archChips} aria-label="Zones">
+            {ZONES.map((title) => (
+              <button key={title} type="button" className={styles.archChip} onClick={() => placeZone(title)}>
+                {title}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {searching && groups.length === 0 ? (
         <p className={styles.emptySearch}>
           No component matches <strong>{query.trim()}</strong>. Try a shorter word, or the group name.
@@ -162,7 +204,7 @@ export function ArchLibrary({
                 <span className={styles.groupCount}>{group.items.length}</span>
               </button>
               {expanded ? (
-                <div className={styles.stampGrid} data-cols={chrome.xl ? "3" : "2"} role="group" aria-label={group.label}>
+                <div className={styles.stampGrid} data-cols={String(cols)} role="group" aria-label={group.label}>
                   {group.items.map((item) => (
                     <button
                       key={item.id}

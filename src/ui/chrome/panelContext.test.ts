@@ -49,11 +49,25 @@ function contextCount(html: string): number {
   return html.match(/data-panel-context="/g)?.length ?? 0;
 }
 
-test("arch mode is its own context, even when the eraser is active", () => {
-  assert.deepEqual(panelContext("eraser", "arch"), { kind: "archLibrary" });
-  assert.deepEqual(panelContext("pen", "arch"), { kind: "archLibrary" });
-  assert.deepEqual(panelContext("eraser", "sketch"), { kind: "eraser" });
-  assert.deepEqual(panelContext("pen", "sketch"), { kind: "pencil" });
+test("annotate and the eraser take the panel; every other tool opens the library", () => {
+  assert.deepEqual(panelContext("eraser", "arch"), { kind: "eraser" });
+  assert.deepEqual(panelContext("pen", "arch"), { kind: "pencil" });
+  assert.deepEqual(panelContext("select", "arch"), { kind: "archLibrary" });
+  assert.deepEqual(panelContext("arrow", "sketch"), { kind: "arrow" });
+  assert.deepEqual(panelContext("arrow", "arch"), { kind: "arrow" });
+});
+
+test("res-27: the arrow tool shows route, line and heads above the library", () => {
+  useUI.setState({ connectorRoute: "curve", connectorDashed: true, connectorEnds: "both" });
+  const html = panelMarkup("arrow", "arch");
+  const arrow = html.indexOf('aria-label="Arrow"');
+  const library = html.indexOf(`placeholder="${searchPlaceholder(ARCH_REGISTRY)}"`);
+  assert.ok(arrow >= 0 && library > arrow, "Arrow section sits above the library");
+  for (const group of ["Route", "Line", "Heads"]) assert.match(html, new RegExp(`role="group" aria-label="${group}"`));
+  const pressed = [...html.matchAll(/<button[^>]*aria-pressed="true"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
+  for (const label of ["Curve", "Dashed", "Both"]) assert.ok(pressed.includes(label), label);
+  for (const label of ["Straight", "Z", "Solid", "None", "End"]) assert.match(html, new RegExp(`>${label}</button>`));
+  useUI.setState({ connectorRoute: "straight", connectorDashed: false, connectorEnds: "arrow" });
 });
 
 test("the panel renders at most one context", () => {
@@ -68,11 +82,11 @@ test("the panel renders at most one context", () => {
   }
 });
 
-test("eraser options are not stacked on the arch library", () => {
+test("the eraser takes the panel on its own", () => {
   const html = panelMarkup("eraser", "arch");
-  assert.match(html, /Click a component, then click once to place it/);
-  assert.doesNotMatch(html, /Removes whole marks, shapes, and arrows/);
-  assert.doesNotMatch(html, /aria-label="Eraser mode"/);
+  assert.match(html, /Removes whole marks, shapes, and arrows/);
+  assert.doesNotMatch(html, /Click a component, then click once to place it/);
+  assert.match(html, /aria-label="Eraser mode"/);
 });
 
 test("the arch library is the registry, including its count", () => {
@@ -138,8 +152,8 @@ test("group headers toggle and chips are buttons", () => {
   assert.match(searching, /aria-label="Load Balancer"/);
 });
 
-test("sketch eraser does not show the arch library", () => {
-  const html = panelMarkup("eraser", "sketch");
+test("the eraser does not show the component library", () => {
+  const html = panelMarkup("eraser", "arch");
   assert.match(html, /Removes whole marks, shapes, and arrows/);
   assert.doesNotMatch(html, /Click a component, then click once to place it/);
   assert.doesNotMatch(html, /aria-label="Compute"/);

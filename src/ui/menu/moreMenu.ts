@@ -35,6 +35,8 @@ export type MenuContext = {
   radialPref: boolean | null;
   canRadial: boolean;
   compact: boolean;
+  /** Compact and Medium: zoom lives in More instead of the bar. */
+  zoomInMore: boolean;
   redoEnabled: boolean;
 };
 
@@ -84,6 +86,14 @@ export const MORE_MENU: readonly MenuRow[] = [
     icon: "focus",
     label: "Focus path",
     enabled: (s) => s.canFocusPath || s.pathFocusOn,
+  },
+  { kind: "action", id: "zoom-fit", icon: "zoom", label: "Zoom to fit", available: (s) => s.zoomInMore },
+  {
+    kind: "action",
+    id: "zoom-selection",
+    icon: "zoom",
+    label: "Zoom to selection",
+    available: (s) => s.zoomInMore,
   },
   { kind: "action", id: "search", icon: "search", label: "Find label or note", shortcut: "⌘F" },
   { kind: "action", id: "laser", icon: "laser", label: "Laser pointer", shortcut: "K" },

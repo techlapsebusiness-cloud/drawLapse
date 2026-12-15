@@ -17,4 +17,4 @@ Switch the bar from Sketch to **Arch**. The side panel is the component list.
 
 **Click a component, then click once to place it.** The tool returns to Select so the next click is not another stamp.
 
-Arch marks are clean vectors, not rough-sketch wobble. Connect them, press **Play live diagram**, and the cards start to move.
+Components are exact cards. Connect them, press **Play live diagram**, and the cards start to move.

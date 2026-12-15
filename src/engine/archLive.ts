@@ -3,7 +3,7 @@ import { isProviderLogo } from "./archLogos";
 import { rotationOf } from "./geom";
 import { quantizeHz } from "./loop";
 import { shapeCenter } from "./shapes";
-import { seedFromId } from "./theme";
+import { hashId } from "./theme";
 import type { Shape, StampKind } from "./types";
 
 function withAlpha(color: string, alpha: number): string {
@@ -28,7 +28,7 @@ function withAlpha(color: string, alpha: number): string {
 }
 
 function phaseOf(id: string): number {
-  return ((seedFromId(id) % 1000) / 1000) * Math.PI * 2;
+  return ((hashId(id) % 1000) / 1000) * Math.PI * 2;
 }
 
 /**

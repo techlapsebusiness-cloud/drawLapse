@@ -3,7 +3,7 @@ title: "Ink stays ink"
 slug: ink-stays-ink
 track: sketch
 order: 12
-summary: "A stroke stays the mark you drew. Nothing is turned into a shape or a connector."
+summary: "A stroke stays the mark you drew. It becomes a connector only when it leaves one component and ends inside another."
 demo:
   tier: A
   trace: ink-stays-ink
@@ -15,6 +15,6 @@ next: shapes
 
 **Draw freely — ink is not turned into shapes.** While the nib is down, you are looking at wet ink on its own layer. It is not a rectangle preview.
 
-After you lift, the mark is still that ink. A closed loop stays a hand-drawn loop. A stroke between two shapes stays a stroke.
+After you lift, the mark is still that ink. A closed loop stays a loop. A stroke between two shapes stays a stroke, unless it leaves one component and ends inside another — that one becomes a connector.
 
-Shapes and connectors are tools you choose. The pencil does not convert a mark into either one.
+A scribble, a circle, and a stroke that stays inside one component remain ink. The pencil does not turn a mark into a shape.

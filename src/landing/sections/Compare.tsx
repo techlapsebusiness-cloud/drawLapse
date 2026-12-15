@@ -1,7 +1,7 @@
 import { Reveal } from "../reveal";
 
 const ROWS = [
-  { label: "Infinite canvas, sketch, and 60+ Arch stamps", free: "Yes", pro: "Yes" },
+  { label: "Infinite canvas and the component library", free: "Yes", pro: "Yes" },
   { label: "Live diagrams on the canvas", free: "Yes", pro: "Yes" },
   { label: "PNG, JPEG, PDF, print", free: "Yes", pro: "Yes" },
   { label: "Local save, JSON files, autosave", free: "Yes", pro: "Yes" },

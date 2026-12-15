@@ -32,32 +32,31 @@ Expected app favicon path: `/favicon.svg` (referenced in `index.html`, file not 
 
 ### Core feature (always lead with this)
 
-**Live animated diagrams + replay.** The diagram is not a still picture. Arrows carry flowing particles. Stamps and architecture logos pulse, blink, and spin in place. Hit play on the canvas, then export a short looping video that **replays that same motion** — for talks, slides, docs, and social. Everything else (sketch tools, Arch stamps, local-first save) exists to get a living diagram onto the canvas and then out as a replay.
+**Architecture diagrams that explain themselves.** Draw the system, then play it back as a walkthrough your team actually watches. Arrows carry flowing particles. Components pulse in place. Hit play, then export a short video that replays that same motion — for reviews, slides, and docs. The component library, connectors, and local-first save exist to get a diagram onto the canvas and then out as that walkthrough.
 
 ### One-liner
 
-An infinite canvas whose diagrams move — and export as a looping video replay. Drawings stay on your device.
+Architecture diagrams that explain themselves. Draw the system, then play it back as a walkthrough. Drawings stay on your device.
 
 ### Longer pitch
 
-drawLapse is a browser whiteboard with a custom canvas engine — not a fork of Excalidraw or tldraw. Its core product is **live architecture and sketch diagrams**: data-flow particles on connectors, per-component motion on 60+ cloud / compute / cache / database / payment stamps, and a **replay system** that records that live layer into a short MP4 (or WebM) loop.
+drawLapse is a browser canvas with a custom engine — not a fork of Excalidraw or tldraw. Its core product is an **architecture walkthrough**: data-flow particles on connectors, motion on the component library, and a **replay** that records that live layer into a short MP4 (or WebM).
 
-You sketch or stamp a system, press **Play live diagram**, and watch traffic move. Then **Export & print → Video** captures the same renderer frame-by-frame so the animation can be replayed anywhere. Sign in with Google to open the canvas. Your drawings never leave your device — the account exists only to carry your subscription across devices.
+You place a system, press **Play live diagram**, and watch the request path move. Then **Export & print → Video** captures the same renderer frame-by-frame. Sign in with Google to open the canvas. Your drawings never leave your device — the account exists only to carry your subscription across devices.
 
-Around that core: freehand ink, rough-sketch shapes, smart connectors, frames, search, IndexedDB autosave, and page export (PNG / JPEG / PDF / print). The default look is dark **Night** paper with warm cream ink. There is no multiplayer.
+Around that core: the component library, connectors with ports, frames for zones, an annotate pen, IndexedDB autosave, and page export (SVG / PNG / JPEG / PDF / print). Themes are **Night** and a neutral **Paper** light theme. Export defaults to Paper. There is no multiplayer.
 
 ### Taglines (use these; do not invent a mismatched voice)
 
 Preferred:
 
-- Sketch freely. Diagram systems. Watch them move. Replay them as video.
+- Architecture diagrams that explain themselves. Draw the system, then play it back as a walkthrough your team actually watches.
 
 Alternates (same voice):
 
-- Living diagrams. Looping replay.
-- Draw the system. Play the flow. Export the replay.
-- Hand-drawn sketches. Architecture that moves. Video you can share.
-- Sketch it. Stamp it. Play it. Replay it.
+- Draw the system. Play the walkthrough. Export the video.
+- Living architecture. Looping replay.
+- Place the system. Play the path. Share the video.
 
 ### Voice
 
@@ -146,8 +145,8 @@ Do not describe replay as: timeline of drawing strokes, multiplayer playback, or
 
 | Mode | UI label | What it does |
 | --- | --- | --- |
-| Sketch | Sketch | General whiteboard: pen, rough shapes, 5 sketch stamps, arrows |
-| Architecture | Arch | Component palette; click once to place; auto-switches to Select |
+| Architecture | Library | Component palette; click once to place |
+| Annotate | Pen | Markup on a diagram. Ink stays ink |
 
 Arch hint: “Click a component, then click once to place it.”
 
@@ -159,7 +158,11 @@ Hand (H), Select (V or 1), Pencil (P or 7), Text (8), Eraser (E or 0), Shapes fl
 
 **Pencil:** one pen. Widths Thin / Fine / Regular / Medium / Bold / Extra bold (2–18px), each shown as a real stroke in the panel. Width follows pressure (with a floor so a light touch still marks), speed, and tilt. Nothing smooths the path, and ink is not turned into shapes. Draw freely — ink is not turned into shapes. A selected stroke can still change line style. Older highlighter strokes still render.
 
-**Arrows / connectors:** bind to shape outlines on click. Routes Straight / Curve / Z. Solid or dashed. Heads End / Both / None. Mid-connector labels. Drag endpoints to rebind. Per-connector flow speed / reverse.
+**Arrows / connectors:** The arrow tool stays armed after each connector, and it keeps the last weight, color, dash, and heads. Other tools still return to Select; double-tap a tool (or long-press it on the radial toolbar) to lock it. Esc clears the lock. Select clears it too.
+
+A component shows four ports: on hover with a fine pointer, and on selection with a coarse pointer. The dot is 9px (11px on a coarse pointer). The hit target is 34px (44px on a coarse pointer). Below 60% zoom the four ports hide and one Connect handle remains. Drag a port onto another component to bind it. The dragged side is pinned; a drop on the body leaves the other side automatic (`null`), so it flips when the boxes are rearranged. A drop on empty canvas opens a quick-add palette, Recent first, and picking a component places it and connects it in one undo step. Orthogonal routing leaves each side by 22px and rounds corners at 9px. Paths follow the shapes while they are dragged. Endpoints store component ids and a side, not cached coordinates. Deleting a component deletes its connectors, and one undo restores both.
+
+Select two components and press Enter, or use Connect in the selection bar. A pencil stroke that starts inside one component and ends inside another, and leaves the first in between, becomes a connector. A stroke that ends on empty canvas stays ink. With one component selected, the radial toolbar offers Connect; the next tap on a second component completes it. Double-tap a connector to edit its label.
 
 **Eraser:** Object (whole marks) or Part (split a stroke).
 
@@ -242,7 +245,7 @@ Free is a complete tool. Pro sells professional video output. **Sign in with Goo
 
 | | Free | Pro — ₹299/month inclusive of GST |
 | --- | --- | --- |
-| Canvas, sketch, all Arch stamps, live diagrams | Yes | Yes |
+| Canvas, component library, live diagrams | Yes | Yes |
 | PNG / JPEG / PDF / print, local save | Yes | Yes |
 | Video replay | 720p, 4s, watermarked | 1080p and 1080×1080, up to 8s, no watermark |
 
@@ -256,7 +259,7 @@ If payment stops, local JSON files still open. Video export returns to Free limi
 
 React 18, TypeScript, Vite 8, Zustand (UI only). Custom mutable scene + `requestAnimationFrame` renderer. Three canvas layers: **paper** (committed), **live** (animations), **wet** (in-progress ink).
 
-Libraries that shape the feel: **perfect-freehand** (pen), **roughjs** (sketchy shapes), **@excalidraw/laser-pointer** (ephemeral laser), **mp4-muxer** (client-side video). Persistence via IndexedDB and the File System Access API (download fallback).
+Libraries that shape the feel: **perfect-freehand** (annotate pen), **@excalidraw/laser-pointer** (ephemeral laser), **mp4-muxer** (client-side video). Persistence via IndexedDB and the File System Access API (download fallback).
 
 Do **not** say the product is Excalidraw, based on Excalidraw, or a tldraw fork. The laser library is the only Excalidraw-related dependency.
 
@@ -295,22 +298,22 @@ On Night, the ink swatch labeled Black is remapped to cream `#f0ece4` so strokes
 
 Sticky note fill: `rgba(245, 214, 120, 0.94)`. Frame wash: `rgba(105, 101, 219, 0.06)`.
 
-### Alternate papers (do not advertise as a user setting)
+### Themes
 
-Cream: paper `#f4f1ea`, ink `#2a2620`. Paper (white): paper `#ffffff`, ink `#1e1e1e`. Night is the brand default.
+Night is the canvas default. Paper is the neutral light theme (`#ffffff` / `#1e1e1e`) and the export default. A stored cream theme reads as Paper.
 
 ### Aesthetic
 
-- **Sketch:** Rough.js wobble (roughness 2.2, bowing 1.6). Hand-drawn, paper-like.
-- **Arch:** Clean vector icons and provider logos. No rough edges on architecture stamps.
+- **Nodes:** 150×56, radius 7, a 4px accent bar for kind. External systems are the dashed border.
+- **Strokes:** 1px node, 1.6px wire, 2.4px bulk data. Solid, dashed, and heavy are the three connector meanings.
 - **Chrome:** Floating bottom toolbar, right options panel, 12px rounded panels, 8px buttons, circular color swatches. No in-app wordmark today.
-- **Type in-app:** `ui-sans-serif, system-ui, sans-serif`. Uppercase micro-labels, 10–11px, letter-spaced.
+- **Type in-app:** IBM Plex Sans 12.5/500 for labels. IBM Plex Mono 10.5 for runtime facts only.
 - **Landing type:** Tight grotesque for UI/body. Optional warm serif or light handwritten accent for headlines only — keep it restrained.
 - **Cursor:** Crosshair on the canvas.
 
 ### Hero visual
 
-Dark Night canvas. Cream ink strokes. Purple accent. **Motion is the subject:** live-flow particles mid-path on every connector, soft glow on stamps. Sample scene: Client → API Gateway → Server → Postgres, plus Redis and Stripe. Optional secondary cue for replay (a small looping-video or play mark). Not a bright white Miro-style board. Not a static architecture poster.
+Dark Night canvas, or Paper when the diagram is for a doc. Purple accent. **Motion is the subject:** live-flow particles mid-path on every connector. Sample scene: Client → API Gateway → Server → Postgres, plus Redis and Stripe. The hero is that diagram from the canvas renderer. Not a static poster.
 
 ### Locked mark: infinity + live particle
 
@@ -345,17 +348,17 @@ Dark Night canvas. Cream ink strokes. Purple accent. **Motion is the subject:** 
 
 ## Competitive frame
 
-**Same family as** Excalidraw, tldraw, Miro, FigJam: infinite canvas, hand-drawn feel, diagramming.
+**Same family as** Lucidchart, draw.io, Miro, Eraser: architecture diagrams.
 
-**The gap we own:** other boards export a PNG. drawLapse **plays the diagram** and **replays it as a looping video**. Flow particles, pulsing stamps, architecture-logo motion — on canvas and in the file.
+**The gap we own:** a static architecture diagram is a commodity. drawLapse **plays the request path** and **replays it as a video walkthrough**. Flow particles on connectors, on the canvas and in the file.
 
 **Also distinct:**
 
-- Dual Sketch + Architecture modes with 60+ real provider stamps
-- Dark-first Night paper
+- A component library, ports, and zones
+- Night on the canvas, Paper on export
 - Drawings stay on your device — replay encodes in the browser
 
-Do not pitch “another Excalidraw.” Pitch **living diagrams you can replay.**
+Do not pitch “another diagramming tool.” Pitch **architecture diagrams that explain themselves.**
 
 **Honest gaps (do not hide, do not apologize at length):** no multiplayer, no cloud, early version.
 

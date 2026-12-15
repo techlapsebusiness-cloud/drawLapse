@@ -94,10 +94,15 @@
   color: var(--muted);
 }
 
-.row:hover,
 .row:focus-visible {
   background: var(--hover);
   outline: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: var(--hover);
+  }
 }
 
 .row[aria-disabled="true"] {
@@ -147,7 +152,7 @@
   border-radius: 99px;
   background: #767268;
   transform: translateX(0);
-  transition: transform 150ms ease-out, background-color 150ms ease-out;
+  transition: background-color 150ms ease-out;
 }
 
 .switch[data-on="true"] .knob {
@@ -158,6 +163,6 @@
 @media (prefers-reduced-motion: reduce) {
   .switch,
   .knob {
-    transition-duration: 120ms;
+    transition: opacity 120ms;
   }
 }

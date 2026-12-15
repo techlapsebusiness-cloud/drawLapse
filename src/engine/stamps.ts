@@ -167,6 +167,29 @@ export function stampLabel(kind: StampKind | undefined): string {
   return LABELS.get(kind) ?? "Service";
 }
 
+const EXTERNAL_STAMPS: ReadonlySet<StampKind> = new Set([
+  "client",
+  "laptop",
+  "phone",
+  "fcm",
+  "stripe",
+  "paypal",
+  "razorpay",
+  "square",
+  "applePay",
+  "googlePay",
+  "adyen",
+  "visa",
+  "mastercard",
+  "amazonPay",
+  "upi",
+]);
+
+/** Clients and outside payment or messaging systems. The only dashed node border. */
+export function isExternalStamp(kind: StampKind | undefined): boolean {
+  return kind !== undefined && EXTERNAL_STAMPS.has(kind);
+}
+
 export function isSketchStamp(kind: StampKind): boolean {
   return SKETCH_STAMPS.some((item) => item.id === kind);
 }

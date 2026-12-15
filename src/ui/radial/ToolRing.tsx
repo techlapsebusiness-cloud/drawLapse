@@ -1,4 +1,4 @@
-import type { CSSProperties, PointerEventHandler, Ref } from "react";
+import { useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type PointerEventHandler, type Ref } from "react";
 import type { Tool } from "../../engine/types";
 import { MoreIcon, PlayIcon, ToolIcon, ToolsIcon } from "../icons";
 import { useUI } from "../store";
@@ -62,7 +62,11 @@ export function ToolRing({
   onMore: () => void;
 }) {
   const tool = useUI((s) => s.tool);
+  const toolLocked = useUI((s) => s.toolLocked);
   const livePlaying = useUI((s) => s.livePlaying);
+  const lockTimer = useRef(0);
+  const lockedPick = useRef(false);
+  const origin = useRef({ x: 0, y: 0 });
   const shown = open || closing;
   if (!shown) return null;
 
@@ -95,6 +99,28 @@ export function ToolRing({
           const deg = toolAngle(index, homeOffset, 0);
           const pos = pointOnRing({ x: 0, y: 0 }, radius, deg);
           const delayIndex = closing ? n - 1 - index : index;
+          const hold = (event: ReactPointerEvent<HTMLButtonElement>): void => {
+            petalRotate.onPointerDown(event);
+            lockedPick.current = false;
+            origin.current = { x: event.clientX, y: event.clientY };
+            window.clearTimeout(lockTimer.current);
+            if (slot === "more") return;
+            lockTimer.current = window.setTimeout(() => {
+              lockedPick.current = true;
+              onPick(slot);
+              useUI.getState().lockTool();
+            }, 480);
+          };
+          const slide = (event: ReactPointerEvent<HTMLButtonElement>): void => {
+            petalRotate.onPointerMove(event);
+            if (Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y) > 8) {
+              window.clearTimeout(lockTimer.current);
+            }
+          };
+          const release = (event: ReactPointerEvent<HTMLButtonElement>): void => {
+            window.clearTimeout(lockTimer.current);
+            petalRotate.onPointerUp(event);
+          };
           return (
             <button
               key={slot}
@@ -105,12 +131,16 @@ export function ToolRing({
               aria-pressed={slotPressed(slot, tool)}
               draggable={false}
               style={petalStyle(pos, delayIndex, open, closing, spinning, blooming, reduceMotion, ms, ease)}
-              onPointerDown={petalRotate.onPointerDown}
-              onPointerMove={petalRotate.onPointerMove}
-              onPointerUp={petalRotate.onPointerUp}
-              onPointerCancel={petalRotate.onPointerCancel}
+              onPointerDown={hold}
+              onPointerMove={slide}
+              onPointerUp={release}
+              onPointerCancel={(event) => {
+                window.clearTimeout(lockTimer.current);
+                petalRotate.onPointerCancel(event);
+              }}
               onClick={(event) => {
-                if (consumeClick()) {
+                if (lockedPick.current || consumeClick()) {
+                  lockedPick.current = false;
                   event.preventDefault();
                   return;
                 }
@@ -119,11 +149,37 @@ export function ToolRing({
               }}
             >
               {slotGlyph(slot)}
+              {toolLocked && slotPressed(slot, tool) ? <span className={styles.lockBadge}>LOCK</span> : null}
             </button>
           );
         })}
       </div>
     </div>
+  );
+}
+
+/** Centre distance from the puck: puck radius 28 + 6px gap + half the 44px button. */
+const PINNED_PLAY_GAP = 56;
+
+/** Play stays on screen while the ring is closed, beside the puck on the side the ring opens toward. */
+export function PinnedPlay({ fit, ringShown }: { fit: RingFit; ringShown: boolean }) {
+  const livePlaying = useUI((s) => s.livePlaying);
+  if (ringShown) return null;
+  const pos = pointOnRing({ x: 0, y: 0 }, PINNED_PLAY_GAP, playAngle(fit));
+  const label = livePlaying ? "Pause live diagram" : "Play live diagram";
+  return (
+    <button
+      type="button"
+      className={styles.pinnedPlay}
+      aria-label={label}
+      aria-pressed={livePlaying}
+      title={label}
+      draggable={false}
+      style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}
+      onClick={() => useUI.getState().setLivePlaying(!livePlaying)}
+    >
+      <PlayIcon playing={livePlaying} />
+    </button>
   );
 }
 

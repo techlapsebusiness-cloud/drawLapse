@@ -1,15 +1,20 @@
+import { useRef } from "react";
 import { helpSections } from "../shortcuts";
 import { useUI } from "./store";
+import { useFocusTrap } from "./useFocusTrap";
 import styles from "./ExportDialog.module.css";
 
 export function ShortcutsModal() {
   const open = useUI((s) => s.helpOpen);
   const setHelpOpen = useUI((s) => s.setHelpOpen);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, open);
   if (!open) return null;
 
   return (
     <div className={styles.overlay} role="presentation" onClick={() => setHelpOpen(false)}>
       <div
+        ref={dialogRef}
         className={`${styles.panel} ${styles.helpPanel}`}
         role="dialog"
         aria-modal="true"

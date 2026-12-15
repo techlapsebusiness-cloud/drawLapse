@@ -215,7 +215,7 @@ export function PlayIcon({ playing }: { playing: boolean }) {
   }
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.playGlyph}>
-      <path d="M8.2 5.6v12.8L18.6 12Z" fill="currentColor" />
+      <path d="M6.8 5.6v12.8L17.2 12Z" fill="currentColor" />
     </svg>
   );
 }
@@ -273,6 +273,14 @@ export function ToolsIcon() {
       <rect x="14" y="5" width="5" height="5" rx="1" fill="currentColor" />
       <rect x="5" y="14" width="5" height="5" rx="1" fill="currentColor" />
       <rect x="14" y="14" width="5" height="5" rx="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function CaretIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M8 10l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

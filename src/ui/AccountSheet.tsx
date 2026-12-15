@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cancelSubscribe } from "../api";
 import { getIdToken, signOutUser } from "../auth";
 import { openProCheckout } from "../checkout";
@@ -10,6 +10,7 @@ import {
 } from "../license";
 import { useLicenseTier } from "./useLicense";
 import { useUI } from "./store";
+import { useFocusTrap } from "./useFocusTrap";
 import styles from "./AccountSheet.module.css";
 
 function formatDate(ms: number | null | undefined): string {
@@ -25,6 +26,8 @@ export function AccountSheet() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [snap, setSnap] = useState(readServerLicense);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, open);
 
   useEffect(() => subscribeLicense(() => setSnap(readServerLicense())), []);
 
@@ -71,7 +74,7 @@ export function AccountSheet() {
   };
 
   return (
-    <div className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="account-title">
+    <div ref={dialogRef} className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="account-title">
       <div className={styles.panel}>
         <div className={styles.head}>
           <h2 id="account-title">Account</h2>

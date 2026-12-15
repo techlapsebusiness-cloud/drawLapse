@@ -1,3 +1,4 @@
+import { orthogonalRoute, resolvePort, worldOutward } from "./ports";
 import { attachPoint, contentAabb, contentCenter, pointFromFocus } from "./recognize";
 import { getShapeById, scene } from "./scene";
 import { snapScalar } from "./snap";
@@ -98,7 +99,33 @@ function boundEnd(
   return fallback ?? null;
 }
 
+export function usesPortSides(connector: Connector): boolean {
+  return connector.fromSide !== undefined || connector.toSide !== undefined;
+}
+
+export function portConnectorGeometry(
+  connector: Connector,
+): { start: Vec2; end: Vec2; startDir: Vec2; endDir: Vec2 } | null {
+  const from = connector.fromId ? getShapeById(connector.fromId) : undefined;
+  const to = connector.toId ? getShapeById(connector.toId) : undefined;
+  if (!from || !to) return null;
+  const fromCenter = contentCenter(from);
+  const toCenter = contentCenter(to);
+  const start = resolvePort(from, connector.fromSide ?? null, toCenter);
+  const end = resolvePort(to, connector.toSide ?? null, fromCenter);
+  return {
+    start: start.point,
+    end: end.point,
+    startDir: worldOutward(from, start.side),
+    endDir: worldOutward(to, end.side),
+  };
+}
+
 export function connectorEnds(connector: Connector): { start: Vec2; end: Vec2 } | null {
+  if (usesPortSides(connector)) {
+    const geom = portConnectorGeometry(connector);
+    return geom ? { start: geom.start, end: geom.end } : null;
+  }
   const from = connector.fromId ? getShapeById(connector.fromId) : undefined;
   const to = connector.toId ? getShapeById(connector.toId) : undefined;
   if (connector.fromId && !from) return null;
@@ -115,11 +142,12 @@ const pathCache = new Map<string, { sig: string; pts: Vec2[] }>();
 
 function connectorSig(connector: Connector, start: Vec2, end: Vec2): string {
   const bend = connector.bend;
-  return `${start.x.toFixed(2)},${start.y.toFixed(2)},${end.x.toFixed(2)},${end.y.toFixed(2)},${migrateRoute(connector.route)},${bend?.x ?? ""},${bend?.y ?? ""},${connector.fromId ?? ""},${connector.toId ?? ""}`;
+  return `${start.x.toFixed(2)},${start.y.toFixed(2)},${end.x.toFixed(2)},${end.y.toFixed(2)},${migrateRoute(connector.route)},${bend?.x ?? ""},${bend?.y ?? ""},${connector.fromId ?? ""},${connector.toId ?? ""},${connector.fromSide ?? ""},${connector.toSide ?? ""}`;
 }
 
 export function connectorPath(connector: Connector): Vec2[] | null {
-  const ends = connectorEnds(connector);
+  const geom = usesPortSides(connector) ? portConnectorGeometry(connector) : null;
+  const ends = geom ?? connectorEnds(connector);
   if (!ends) {
     pathCache.delete(connector.id);
     return null;
@@ -127,10 +155,12 @@ export function connectorPath(connector: Connector): Vec2[] | null {
   const sig = connectorSig(connector, ends.start, ends.end);
   const hit = pathCache.get(connector.id);
   if (hit && hit.sig === sig) return hit.pts;
-  const pts = routedArrowPath(ends.start, ends.end, connector.route, connector.bend, {
-    fromId: connector.fromId,
-    toId: connector.toId,
-  });
+  const pts = geom
+    ? orthogonalRoute(geom.start, geom.startDir, geom.end, geom.endDir)
+    : routedArrowPath(ends.start, ends.end, connector.route, connector.bend, {
+        fromId: connector.fromId,
+        toId: connector.toId,
+      });
   pathCache.set(connector.id, { sig, pts });
   return pts;
 }

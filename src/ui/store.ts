@@ -24,7 +24,6 @@ import {
   readStoredPaper,
   type DrawMode,
   type PaperTheme,
-  type Sloppiness,
 } from "../engine/theme";
 
 export type { DrawMode };
@@ -58,7 +57,7 @@ export type { InkLineStyle };
 export type ConnectorEnds = "none" | "arrow" | "both";
 export type SelectMode = "box" | "lasso";
 export type ToolFlyout = "select" | "shapes" | null;
-export type SheetSnap = "peek" | "half" | "full";
+export type SheetSnap = "hidden" | "peek" | "half" | "full";
 export type EraserMode = "object" | "part";
 export type ContextMenuState = { x: number; y: number; kind: "selection" | "canvas" };
 
@@ -104,7 +103,7 @@ function persistFlag(key: string, value: boolean): void {
 function readStoredSnap(): SheetSnap {
   try {
     const value = localStorage.getItem("ic-panel-sheet");
-    if (value === "peek" || value === "half" || value === "full") return value;
+    if (value === "hidden" || value === "peek" || value === "half" || value === "full") return value;
   } catch {
     /* ignore */
   }
@@ -164,6 +163,9 @@ export { ARCH_STAMPS, ARCH_STAMP_GROUPS, ARCH_REGISTRY, searchPlaceholder };
 
 type UIState = {
   tool: Tool;
+  toolLocked: boolean;
+  /** Next tap on a second component completes a connector. */
+  connectFromId: string | null;
   color: string;
   nibSize: number;
   lineStyle: InkLineStyle;
@@ -179,7 +181,6 @@ type UIState = {
   pendingImage: PendingImage | null;
   pickImageNonce: number;
   paperTheme: PaperTheme;
-  sloppiness: Sloppiness;
   drawMode: DrawMode;
   selectMode: SelectMode;
   lastOtherTool: Tool;
@@ -189,6 +190,8 @@ type UIState = {
   panelOpen: boolean;
   sheetSnap: SheetSnap;
   setTool: (tool: Tool) => void;
+  lockTool: () => void;
+  setConnectFrom: (id: string | null) => void;
   openPanel: () => void;
   closePanel: () => void;
   togglePanel: () => void;
@@ -258,6 +261,8 @@ type UIState = {
 
 export const useUI = create<UIState>((set) => ({
   tool: "pen",
+  toolLocked: false,
+  connectFromId: null,
   color: "#f0ece4",
   nibSize: 5,
   lineStyle: "solid",
@@ -268,13 +273,12 @@ export const useUI = create<UIState>((set) => ({
   connectorDashed: false,
   connectorRoute: "straight",
   connectorEnds: "arrow",
-  stamp: "hex",
+  stamp: "server",
   lastShapeTool: "rect",
   lastOtherTool: "select",
   pendingImage: null,
   pickImageNonce: 0,
   paperTheme: readStoredPaper(),
-  sloppiness: 2,
   drawMode: readStoredDrawMode(),
   selectMode: readStoredSelectMode(),
   toolFlyout: null,
@@ -282,10 +286,17 @@ export const useUI = create<UIState>((set) => ({
   setTool: (tool) =>
     set((s) => ({
       tool,
+      toolLocked: tool === "select" || tool === "hand" || tool !== s.tool ? false : s.toolLocked,
+      connectFromId: tool === s.tool ? s.connectFromId : null,
       pendingImage: tool === "image" ? s.pendingImage : null,
       lastShapeTool: isShapeGroupTool(tool) ? tool : s.lastShapeTool,
       lastOtherTool: isPenOrEraser(tool) ? s.lastOtherTool : tool,
     })),
+  lockTool: () =>
+    set((s) => ({
+      toolLocked: s.tool !== "select" && s.tool !== "hand",
+    })),
+  setConnectFrom: (connectFromId) => set({ connectFromId }),
   setColor: (color) => set({ color }),
   setNibSize: (nibSize) => set({ nibSize }),
   setLineStyle: (lineStyle) => set({ lineStyle }),
@@ -341,7 +352,7 @@ export const useUI = create<UIState>((set) => ({
   openPanel: () =>
     set((s) => {
       persistFlag("ic-panel-overlay", true);
-      const sheetSnap: SheetSnap = s.sheetSnap === "peek" ? "half" : s.sheetSnap;
+      const sheetSnap: SheetSnap = s.sheetSnap === "peek" || s.sheetSnap === "hidden" ? "half" : s.sheetSnap;
       persistSnap(sheetSnap);
       return { panelOpen: true, sheetSnap };
     }),
@@ -355,15 +366,20 @@ export const useUI = create<UIState>((set) => ({
     set((s) => {
       const panelOpen = !s.panelOpen;
       persistFlag("ic-panel-overlay", panelOpen);
-      const sheetSnap: SheetSnap = panelOpen ? (s.sheetSnap === "peek" ? "half" : s.sheetSnap) : "peek";
+      const sheetSnap: SheetSnap = panelOpen
+        ? s.sheetSnap === "peek" || s.sheetSnap === "hidden"
+          ? "half"
+          : s.sheetSnap
+        : "peek";
       persistSnap(sheetSnap);
       return { panelOpen, sheetSnap };
     }),
   setSheetSnap: (sheetSnap) =>
     set(() => {
+      const open = sheetSnap === "half" || sheetSnap === "full";
       persistSnap(sheetSnap);
-      persistFlag("ic-panel-overlay", sheetSnap !== "peek");
-      return { sheetSnap, panelOpen: sheetSnap !== "peek" };
+      persistFlag("ic-panel-overlay", open);
+      return { sheetSnap, panelOpen: open };
     }),
   collapseTransientPanel: () =>
     set(() => {

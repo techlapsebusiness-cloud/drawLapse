@@ -41,7 +41,7 @@ export function isTextStyleHost(item: Shape | Connector): boolean {
 
 function isMobileText(): boolean {
   try {
-    if (window.matchMedia("(pointer: coarse)").matches) return true;
+    if (window.matchMedia("(any-pointer: coarse)").matches) return true;
     return Math.min(window.innerWidth, window.innerHeight) < 700;
   } catch {
     return false;

@@ -1,5 +1,4 @@
 import { distPointToSegment, normalizeAngle, rotatePoint, rotationOf } from "./geom";
-import { archContentBox, archIconCenter, archNodeAnchors } from "./archIcons";
 import { shapeCenter } from "./shapes";
 import type { Shape, Vec2 } from "./types";
 
@@ -12,7 +11,7 @@ export type ContentBox = { x: number; y: number; w: number; h: number };
 /** Painted bounds used for connector bind — not the selection / allocation box. */
 export function contentBox(shape: Shape): ContentBox {
   if (shape.kind === "stamp" && shape.stampStyle === "arch") {
-    return archContentBox(shape);
+    return { x: shape.x, y: shape.y, w: shape.w, h: shape.h };
   }
   if (shape.kind === "circle") {
     return {
@@ -44,7 +43,7 @@ export function contentBox(shape: Shape): ContentBox {
 
 function localContentCenter(shape: Shape): Vec2 {
   if (shape.kind === "stamp" && shape.stampStyle === "arch") {
-    return archIconCenter(shape);
+    return { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 };
   }
   const box = contentBox(shape);
   return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
@@ -99,7 +98,7 @@ export function nodeAnchors(shape: Shape): Vec2[] {
       local.push({ x: shape.cx + Math.cos(a) * rx, y: shape.cy + Math.sin(a) * ry });
     }
   } else if (shape.kind === "stamp" && shape.stampStyle === "arch") {
-    local.push(...archNodeAnchors(shape));
+    local.push(...boxAnchors(shape.x, shape.y, shape.w, shape.h));
   } else {
     const box = contentBox(shape);
     local.push(...boxAnchors(box.x, box.y, box.w, box.h));

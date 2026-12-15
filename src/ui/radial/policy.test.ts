@@ -21,6 +21,12 @@ test("radial is available on phone, tablet, iPad, and fold", () => {
   assert.equal(canUseRadial(desktop), false);
 });
 
+test("a fine-pointer window switches to the dock at the 1024px Expanded boundary", () => {
+  assert.equal(canUseRadial({ pointer: "fine", width: 1023, spanned: false }), true);
+  assert.equal(canUseRadial({ pointer: "fine", width: 1024, spanned: false }), false);
+  assert.equal(canUseRadial({ pointer: "fine", width: 1099, spanned: false }), false);
+});
+
 test("unset preference defaults the widget on for those devices", () => {
   assert.equal(radialIsActive(null, phone), true);
   assert.equal(radialIsActive(null, tablet), true);

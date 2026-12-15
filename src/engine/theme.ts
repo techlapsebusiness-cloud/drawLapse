@@ -1,6 +1,23 @@
 export type PaperTheme = "cream" | "paper" | "night";
-export type Sloppiness = 0 | 1 | 2;
 export type DrawMode = "sketch" | "arch";
+
+/** Uniform architecture node. Importance comes from position. */
+export const NODE_W = 150;
+export const NODE_H = 56;
+export const NODE_RADIUS = 7;
+export const NODE_ACCENT = 4;
+/** 1px node, 1.6px wire, 2.4px bulk data. */
+export const STROKE_NODE = 1;
+export const STROKE_WIRE = 1.6;
+export const STROKE_DATA = 2.4;
+export const GUIDE_COLOR = "#6965db";
+/** Board grid spacing in world units; snapping keeps its own finer SNAP_GRID. */
+export const GRID_STEP = 48;
+
+/** Grid spacing at `scale`, doubled when zoomed out so the dots stay readable. */
+export function gridStep(scale: number): number {
+  return scale >= 0.8 ? GRID_STEP : GRID_STEP * 2;
+}
 
 /** Night-paper cream ink — invisible on a white PDF / print page. */
 export const NIGHT_INK = "#f0ece4";
@@ -113,17 +130,11 @@ export const PAPER_THEMES: Record<PaperTheme, PaperPalette> = {
 
 export const PAPER_THEME_LIST: { id: PaperTheme; label: string }[] = [
   { id: "night", label: "Night" },
-  { id: "cream", label: "Cream" },
   { id: "paper", label: "Paper" },
 ];
 
-export const SLOP_OPTS: Record<Sloppiness, { roughness: number; bowing: number }> = {
-  0: { roughness: 0, bowing: 0 },
-  1: { roughness: 1.15, bowing: 1 },
-  2: { roughness: 2.2, bowing: 1.6 },
-};
-
-export function seedFromId(id: string): number {
+/** Stable per-id phase for live motion. Not stored on the shape. */
+export function hashId(id: string): number {
   let hash = 2166136261;
   for (let i = 0; i < id.length; i++) {
     hash ^= id.charCodeAt(i);
@@ -135,7 +146,8 @@ export function seedFromId(id: string): number {
 function storedTheme(key: string): PaperTheme | null {
   try {
     const value = localStorage.getItem(key);
-    if (value === "cream" || value === "paper" || value === "night") return value;
+    if (value === "cream") return "paper";
+    if (value === "paper" || value === "night") return value;
   } catch {
     /* ignore */
   }
@@ -155,13 +167,7 @@ export function persistPaper(paper: PaperTheme): void {
 }
 
 export function readStoredDrawMode(): DrawMode {
-  try {
-    const value = localStorage.getItem("ic-draw");
-    if (value === "sketch" || value === "arch") return value;
-  } catch {
-    /* ignore */
-  }
-  return "sketch";
+  return "arch";
 }
 
 export function persistDrawMode(mode: DrawMode): void {

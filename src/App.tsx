@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fitToContent } from "./engine/camera";
 import { bindInput } from "./engine/input";
-import { persistAutosave, restoreAutosave, seedStarterIfNeeded } from "./engine/persist";
+import { dismissMigrationMessage, migrationMessage, persistAutosave, placeStarterIfNeeded, restoreAutosave } from "./engine/persist";
 import { getSelectionEpoch, markPaperDirty, scene, subscribeSelection } from "./engine/scene";
 import { startRenderer } from "./engine/render";
 import { BootSplash } from "./ui/BootSplash";
@@ -14,6 +14,7 @@ import { SettingsDialog } from "./ui/SettingsDialog";
 import { Minimap } from "./ui/Minimap";
 import { ShortcutsModal } from "./ui/ShortcutsModal";
 import { StepsPanel } from "./ui/StepsPanel";
+import { PortsOverlay } from "./ui/ports/PortsOverlay";
 import { Toolbar } from "./ui/Toolbar";
 import { useUI } from "./ui/store";
 import { PerfHud } from "./dev/PerfHud";
@@ -51,7 +52,8 @@ export default function App() {
   const selectMode = useUI((s) => s.selectMode);
   const paperTheme = useUI((s) => s.paperTheme);
   const [splash, setSplash] = useState<"in" | "out" | "gone">("in");
-  const seededRef = useRef(false);
+  const starterRef = useRef(false);
+  const [migrationNote, setMigrationNote] = useState<string | null>(null);
   useSyncExternalStore(subscribeSelection, getSelectionEpoch, getSelectionEpoch);
   const selected = scene.selectedIds.length;
 
@@ -77,7 +79,7 @@ export default function App() {
       let seeded = false;
       try {
         await restoreAutosave();
-        seeded = seedStarterIfNeeded();
+        seeded = placeStarterIfNeeded();
       } catch {
         /* canvas still boots */
       }
@@ -90,8 +92,9 @@ export default function App() {
       ) {
         return;
       }
+      setMigrationNote(migrationMessage());
       if (seeded) {
-        seededRef.current = true;
+        starterRef.current = true;
         useUI.getState().setLivePlaying(true);
       }
       stop = startRenderer(
@@ -123,7 +126,7 @@ export default function App() {
 
   useEffect(() => {
     if (splash !== "out") return;
-    if (seededRef.current && viewportRef.current) frameStarter(viewportRef.current);
+    if (starterRef.current && viewportRef.current) frameStarter(viewportRef.current);
     const id = window.setTimeout(() => setSplash("gone"), SPLASH_FADE_MS);
     return () => window.clearTimeout(id);
   }, [splash]);
@@ -143,10 +146,25 @@ export default function App() {
         <canvas ref={paperRef} className={styles.layer} aria-hidden="true" />
         <canvas ref={liveRef} className={`${styles.layer} ${styles.live}`} aria-hidden="true" />
         <canvas ref={wetRef} className={`${styles.layer} ${styles.wet}`} aria-hidden="true" />
+        <PortsOverlay />
       </div>
       <div className={styles.liveRegion} aria-live="polite">
         {selected === 0 ? "Nothing selected" : `${selected} selected`}
       </div>
+      {migrationNote ? (
+        <div className={styles.notice} role="status">
+          <p>{migrationNote}</p>
+          <button
+            type="button"
+            onClick={() => {
+              dismissMigrationMessage();
+              setMigrationNote(null);
+            }}
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
       <Toolbar />
       <ContextMenu />
       <CommandPalette />

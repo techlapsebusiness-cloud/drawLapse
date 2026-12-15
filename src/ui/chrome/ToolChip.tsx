@@ -7,14 +7,28 @@ import { CHIP_TOOLS } from "./tools";
 import type { Chrome } from "./useChrome";
 import styles from "./chrome.module.css";
 
-export function ToolChip({ chrome, onPick }: { chrome: Chrome; onPick: (id: Tool) => void }) {
+/** Compact slot 3: the chip reads out whatever tool is active, and its grid holds every tool. */
+export const ACTIVE_GRID_TOOLS: readonly Tool[] = ["pen", "eraser", ...CHIP_TOOLS];
+
+export function ToolChip({
+  chrome,
+  onPick,
+  active = false,
+}: {
+  chrome: Chrome;
+  onPick: (id: Tool) => void;
+  active?: boolean;
+}) {
   const tool = useUI((s) => s.tool);
+  const toolLocked = useUI((s) => s.toolLocked);
   const lastOtherTool = useUI((s) => s.lastOtherTool);
   const selectMode = useUI((s) => s.selectMode);
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const shown = tool === "pen" || tool === "eraser" ? lastOtherTool : tool;
-  const pressed = tool !== "pen" && tool !== "eraser";
+  const penOrEraser = tool === "pen" || tool === "eraser";
+  const shown = penOrEraser && !active ? lastOtherTool : tool;
+  const pressed = active || !penOrEraser;
+  const gridTools = active ? ACTIVE_GRID_TOOLS : CHIP_TOOLS;
 
   useEffect(() => {
     const onPointer = (event: PointerEvent): void => {
@@ -68,7 +82,7 @@ export function ToolChip({ chrome, onPick }: { chrome: Chrome; onPick: (id: Tool
       </button>
       {open ? (
         <div className={styles.grid} role="listbox" aria-label="Tools" onKeyDown={onGridKey}>
-          {CHIP_TOOLS.map((id) => (
+          {gridTools.map((id) => (
             <button
               key={id}
               type="button"
@@ -78,8 +92,14 @@ export function ToolChip({ chrome, onPick }: { chrome: Chrome; onPick: (id: Tool
               aria-pressed={tool === id}
               title={toolTitle(id)}
               onClick={() => pick(id)}
+              onDoubleClick={() => {
+                useUI.getState().setTool(id);
+                useUI.getState().lockTool();
+                setOpen(false);
+              }}
             >
               {id === "select" ? <SelectModeIcon mode={selectMode} /> : <ToolIcon id={id} />}
+              {toolLocked && tool === id ? <span className={styles.lockBadge}>LOCK</span> : null}
               {chrome.showKeys && toolShortcut(id)?.badge ? <span className={styles.key}>{toolShortcut(id)?.badge}</span> : null}
             </button>
           ))}

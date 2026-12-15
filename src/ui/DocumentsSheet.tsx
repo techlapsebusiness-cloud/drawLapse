@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   deleteLibraryDocument,
   duplicateLibraryDocument,
@@ -10,6 +10,7 @@ import {
   type DocMeta,
 } from "../engine/persist";
 import { useUI } from "./store";
+import { useFocusTrap } from "./useFocusTrap";
 import styles from "./AccountSheet.module.css";
 import local from "./DocumentsSheet.module.css";
 
@@ -19,6 +20,8 @@ export function DocumentsSheet() {
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [busy, setBusy] = useState("");
   const current = getDocId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, open);
 
   const refresh = async (): Promise<void> => {
     setDocs(await listDocuments());
@@ -32,7 +35,7 @@ export function DocumentsSheet() {
   if (!open) return null;
 
   return (
-    <div className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="docs-title">
+    <div ref={dialogRef} className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="docs-title">
       <div className={`${styles.panel} ${local.wide}`}>
         <div className={styles.head}>
           <h2 id="docs-title">Documents</h2>

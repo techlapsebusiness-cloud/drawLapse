@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useFocusTrap } from "./useFocusTrap";
 import {
   DEFAULT_EXPORT,
   PAPER_SIZES_MM,
@@ -84,6 +85,8 @@ function ExportDialogBody() {
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
   const [progress, setProgress] = useState<VideoProgress | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, true);
 
   const preview = useMemo(() => {
     try {
@@ -201,6 +204,7 @@ function ExportDialogBody() {
   return (
     <div className={styles.overlay} role="presentation" onClick={close}>
       <div
+        ref={dialogRef}
         className={styles.panel}
         role="dialog"
         aria-modal="true"
@@ -385,7 +389,7 @@ function ExportDialogBody() {
                   Theme
                 </Chip>
                 <Chip pressed={settings.background === "white"} onClick={() => patch({ background: "white" })}>
-                  White
+                  Paper
                 </Chip>
                 <Chip pressed={settings.background === "transparent"} onClick={() => patch({ background: "transparent" })}>
                   Transparent
@@ -465,7 +469,7 @@ function ExportDialogBody() {
                   Theme
                 </Chip>
                 <Chip pressed={video.background === "white"} onClick={() => patchVideo({ background: "white" })}>
-                  White
+                  Paper
                 </Chip>
                 <Chip pressed={video.background === "transparent"} onClick={() => patchVideo({ background: "transparent" })}>
                   Transparent
@@ -533,9 +537,17 @@ function ExportDialogBody() {
                 type="button"
                 className={styles.action}
                 disabled={Boolean(busy)}
-                onClick={() => void run("png", () => downloadPng(settings))}
+                onClick={() => void run("png", () => downloadPng(settings, 2))}
               >
-                {busy === "png" ? "Saving…" : "PNG"}
+                {busy === "png" ? "Saving…" : "PNG 2×"}
+              </button>
+              <button
+                type="button"
+                className={styles.action}
+                disabled={Boolean(busy)}
+                onClick={() => void run("png3", () => downloadPng(settings, 3))}
+              >
+                {busy === "png3" ? "Saving…" : "PNG 3×"}
               </button>
               <button
                 type="button"

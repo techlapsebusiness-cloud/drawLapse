@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { isBindableShape } from "../../engine/recognize";
+import { getSelectionEpoch, scene, subscribeSelection } from "../../engine/scene";
 import type { Tool } from "../../engine/types";
 import type { Chrome } from "../chrome/useChrome";
 import { MorePopover } from "../menu/MorePopover";
@@ -11,7 +13,7 @@ import { RadialDebug, radialDebugEnabled } from "./__debug";
 import { Puck } from "./Puck";
 import { RING_SLOTS, type RingSlot } from "./ringTools";
 import { BLOOM_SPRING, springEasing } from "./springs";
-import { computeFit, snapEase, ToolRing } from "./ToolRing";
+import { computeFit, PinnedPlay, snapEase, ToolRing } from "./ToolRing";
 import { clampPixel, readSafeInsets, useRadial, viewportSize } from "./useRadial";
 import { usePuckDrag } from "./usePuckDrag";
 import { useRingRotate } from "./useRingRotate";
@@ -108,6 +110,7 @@ export function RadialToolbar({ chrome }: { chrome: Chrome }) {
   const [blooming, setBlooming] = useState(false);
   const [faded, setFaded] = useState(false);
   const [entered, setEntered] = useState(false);
+  const selectionEpoch = useSyncExternalStore(subscribeSelection, getSelectionEpoch, getSelectionEpoch);
   const inertia = useRef(0);
   const optionInertia = useRef(0);
   const closeTimer = useRef(0);
@@ -451,6 +454,16 @@ export function RadialToolbar({ chrome }: { chrome: Chrome }) {
           }}
         >
           <Puck tool={tool} faded={faded} {...puckHandlers} />
+          <PinnedPlay fit={fit} ringShown={open || closing} />
+          {open ? (
+            <RadialConnect
+              epoch={selectionEpoch}
+              onConnect={(id) => {
+                useUI.getState().setConnectFrom(id);
+                closeRing();
+              }}
+            />
+          ) : null}
           {import.meta.env.DEV && radialDebugEnabled() ? <RadialDebug puck={puckEl} /> : null}
           <ToolRing
             homeOffset={homeOffset}
@@ -486,5 +499,17 @@ export function RadialToolbar({ chrome }: { chrome: Chrome }) {
       ) : null}
     </>,
     document.body,
+  );
+}
+
+function RadialConnect({ epoch, onConnect }: { epoch: number; onConnect: (id: string) => void }) {
+  void epoch;
+  const id = scene.selectedIds.length === 1 ? scene.selectedIds[0] : undefined;
+  const shape = id ? scene.shapes.find((item) => item.id === id) : undefined;
+  if (!shape || !isBindableShape(shape)) return null;
+  return (
+    <button type="button" className={styles.connect} onClick={() => onConnect(shape.id)}>
+      Connect
+    </button>
   );
 }

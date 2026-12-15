@@ -8,7 +8,7 @@ import type { CanvasDocument } from "./persist";
  * simply read it as undefined, and bumping would make older app builds reject documents
  * they could otherwise open.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** The oldest version this build can read. Nothing has been dropped yet. */
 export const MIN_SCHEMA_VERSION = 1;
@@ -44,6 +44,19 @@ const MIGRATIONS: Migration[] = [
       }
       for (const shape of doc.shapes) {
         if (shape.kind === "arrow" && shape.route === "orthogonal") shape.route = "z";
+      }
+    },
+  },
+  {
+    to: 3,
+    describe: "hand-drawn jitter fields removed; diagrams render exact",
+    apply: (doc) => {
+      for (const shape of doc.shapes) {
+        delete shape.fillHatch;
+        delete shape.seed;
+      }
+      for (const connector of doc.connectors) {
+        delete connector.seed;
       }
     },
   },

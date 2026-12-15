@@ -14,7 +14,7 @@ import {
 import { scene } from "./scene";
 import { shapeCenter } from "./shapes";
 import { isArchStamp } from "./stamps";
-import { seedFromId } from "./theme";
+import { hashId } from "./theme";
 import type { Shape, Vec2 } from "./types";
 
 const LIVE_KEY = "ic-live";
@@ -171,7 +171,7 @@ function drawStampPulse(ctx: CanvasRenderingContext2D, shape: Shape, tMs: number
   if (shape.kind !== "stamp") return;
   const c = shapeCenter(shape);
   if (shape.pulse?.enabled === false) return;
-  const phase = ((seedFromId(shape.id) % 1000) / 1000) * Math.PI * 2;
+  const phase = ((hashId(shape.id) % 1000) / 1000) * Math.PI * 2;
   const hz = shape.pulse?.hz ?? PULSE_HZ;
   const wave = Math.sin((tMs / 1000) * quantizeHz(hz) * Math.PI * 2 + phase);
   const scale = 1 + PULSE_AMP * wave;

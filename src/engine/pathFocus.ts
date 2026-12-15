@@ -105,7 +105,7 @@ function walk(
   }
 }
 
-export function computePathThrough(seed: PathFocusOrigin): PathFocusSets {
+export function computePathThrough(start: PathFocusOrigin): PathFocusSets {
   const edges = boundEdges();
   const fwd = new Map<string, Edge[]>();
   const back = new Map<string, Edge[]>();
@@ -117,8 +117,8 @@ export function computePathThrough(seed: PathFocusOrigin): PathFocusSets {
   const shapes = new Set<string>();
   const connectors = new Set<string>();
 
-  if (seed.kind === "connector") {
-    const connector = scene.connectors.find((item) => item.id === seed.id);
+  if (start.kind === "connector") {
+    const connector = scene.connectors.find((item) => item.id === start.id);
     if (!connector) return { shapes, connectors };
     connectors.add(connector.id);
     if (connector.fromId) shapes.add(connector.fromId);
@@ -128,11 +128,11 @@ export function computePathThrough(seed: PathFocusOrigin): PathFocusSets {
     return { shapes, connectors };
   }
 
-  shapes.add(seed.id);
-  const hasBound = edges.some((edge) => edge.from === seed.id || edge.to === seed.id);
+  shapes.add(start.id);
+  const hasBound = edges.some((edge) => edge.from === start.id || edge.to === start.id);
   if (!hasBound) return { shapes, connectors };
-  walk(seed.id, fwd, "to", shapes, connectors);
-  walk(seed.id, back, "from", shapes, connectors);
+  walk(start.id, fwd, "to", shapes, connectors);
+  walk(start.id, back, "from", shapes, connectors);
   return { shapes, connectors };
 }
 

@@ -1,9 +1,10 @@
-import { GRID_SPACING } from "./types";
+import { NODE_H, NODE_W } from "./theme";
 import type { Shape, Vec2 } from "./types";
 
-/** Four grid cells wide, three tall — every Arch stamp shares this world size. */
-export const ARCH_STAMP_W = GRID_SPACING * 4;
-export const ARCH_STAMP_H = GRID_SPACING * 3;
+/** Every architecture node shares this world size. */
+export const ARCH_STAMP_W = NODE_W;
+export const ARCH_STAMP_H = NODE_H;
+export const SNAP_GRID = 8;
 
 export function isArchShape(shape: Shape): boolean {
   return shape.kind === "stamp" && shape.stampStyle === "arch";
@@ -11,13 +12,19 @@ export function isArchShape(shape: Shape): boolean {
 
 export function snapThresholdWorld(scale: number): number {
   const zoom = Math.max(0.05, scale);
-  return Math.min(GRID_SPACING * 0.55, Math.max(6, 14 / zoom));
+  return Math.max(3, 5 / zoom);
 }
 
 export function snapScalar(n: number, scale: number, bypass: boolean): number {
   if (bypass) return n;
-  const snapped = Math.round(n / GRID_SPACING) * GRID_SPACING;
+  const snapped = Math.round(n / SNAP_GRID) * SNAP_GRID;
   return Math.abs(snapped - n) <= snapThresholdWorld(scale) ? snapped : n;
+}
+
+export function shapeOrigin(shape: Shape): Vec2 | null {
+  if (shape.kind === "arrow" || shape.kind === "circle") return null;
+  if (!("x" in shape) || !("y" in shape)) return null;
+  return { x: shape.x, y: shape.y };
 }
 
 export function snapPoint(x: number, y: number, scale: number, bypass: boolean): Vec2 {

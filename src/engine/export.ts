@@ -84,7 +84,7 @@ export const DEFAULT_EXPORT: ExportSettings = {
   scale: "fit",
   customScale: 100,
   align: "c",
-  background: "theme",
+  background: "white",
   grid: false,
 };
 
@@ -328,10 +328,11 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number)
   });
 }
 
-export async function downloadPng(settings: ExportSettings): Promise<void> {
-  const page = composePage(settings, 150);
+export async function downloadPng(settings: ExportSettings, multiplier = 1): Promise<void> {
+  const page = composePage(settings, 150 * multiplier);
   const blob = await canvasToBlob(page, "image/png");
-  downloadBlob(blob, `canvas-${fileStamp()}.png`);
+  const suffix = multiplier === 1 ? "" : `@${multiplier}x`;
+  downloadBlob(blob, `canvas-${fileStamp()}${suffix}.png`);
 }
 
 export async function downloadJpeg(settings: ExportSettings): Promise<void> {

@@ -21,9 +21,40 @@
 .petal,
 .option,
 .play,
+.pinnedPlay,
 .tick,
 .rail {
   pointer-events: auto;
+}
+
+.pinnedPlay {
+  position: absolute;
+  z-index: 3;
+  width: var(--chrome-target, 44px);
+  height: var(--chrome-target, 44px);
+  margin: calc(var(--chrome-target, 44px) / -2) 0 0 calc(var(--chrome-target, 44px) / -2);
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: var(--ui);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.pinnedPlay svg {
+  width: 20px;
+  height: 20px;
+}
+
+.pinnedPlay[aria-pressed="true"] {
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+
+.pinnedPlay:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .puck,
@@ -93,7 +124,38 @@
   will-change: transform, opacity;
 }
 
+.lockBadge {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font: 700 8px/1 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
+.connect {
+  position: absolute;
+  left: 0;
+  top: -78px;
+  transform: translateX(-50%);
+  z-index: 3;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--ui);
+  color: var(--ink);
+  pointer-events: auto;
+  cursor: pointer;
+  font: 12px/1 ui-sans-serif, system-ui, sans-serif;
+}
+
 .petal {
+  position: relative;
   cursor: grab;
 }
 

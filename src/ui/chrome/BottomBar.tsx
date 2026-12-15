@@ -8,12 +8,12 @@ import { dropImageBlobs, getPersistError, getPersistWarning, isDocDirty, saveDoc
 import { getViewportSize } from "../../engine/render";
 import { getCameraEpoch, markPaperDirty, scene, subscribeCamera } from "../../engine/scene";
 import { modKey, toolTitle } from "../../shortcuts";
-import { PlayIcon, RedoIcon, ToolIcon, UndoIcon } from "../icons";
-import { useUI } from "../store";
+import { CaretIcon, PlayIcon, RedoIcon, ToolIcon, ToolsIcon, UndoIcon } from "../icons";
+import { useUI, type SheetSnap } from "../store";
 import { InkChip } from "./InkChip";
 import { MoreMenu } from "./MoreMenu";
 import { ToolChip } from "./ToolChip";
-import type { Chrome } from "./useChrome";
+import type { Chrome, SizeClass } from "./useChrome";
 import type { Tool } from "../../engine/types";
 import styles from "./chrome.module.css";
 
@@ -27,6 +27,11 @@ export function BottomBar({
   onPickTool: (id: Tool) => void;
 }) {
   const tool = useUI((s) => s.tool);
+  const toolLocked = useUI((s) => s.toolLocked);
+  const lock = (id: Tool): void => {
+    useUI.getState().setTool(id);
+    useUI.getState().lockTool();
+  };
   const livePlaying = useUI((s) => s.livePlaying);
   const setLivePlaying = useUI((s) => s.setLivePlaying);
   const setExportOpen = useUI((s) => s.setExportOpen);
@@ -35,6 +40,7 @@ export function BottomBar({
   const undoEnabled = canUndo();
   const redoEnabled = canRedo();
   const mod = modKey();
+  const tier = barTier(chrome.sizeClass);
   const compact = chrome.compact;
   const offset = chrome.creaseOffset;
   useSyncExternalStore(subscribePersist, getPersistEpoch, getPersistEpoch);
@@ -44,50 +50,90 @@ export function BottomBar({
   const setCommandOpen = useUI((s) => s.setCommandOpen);
   const stepsOpen = useUI((s) => s.stepsOpen);
   const setStepsOpen = useUI((s) => s.setStepsOpen);
+  const sheetSnap = useUI((s) => s.sheetSnap);
+  const setSheetSnap = useUI((s) => s.setSheetSnap);
+
+  const undo = (
+    <button
+      type="button"
+      className={styles.btn}
+      aria-label="Undo"
+      title={`Undo — ${mod}Z`}
+      disabled={!undoEnabled}
+      onClick={() => applyUndo()}
+    >
+      <UndoIcon />
+    </button>
+  );
+  const play = (
+    <button
+      type="button"
+      className={`${styles.btn} ${styles.play}`}
+      aria-label={livePlaying ? "Pause live diagram" : "Play live diagram"}
+      aria-pressed={livePlaying}
+      title={livePlaying ? "Pause live diagram" : "Play live diagram"}
+      onClick={() => setLivePlaying(!livePlaying)}
+    >
+      <PlayIcon playing={livePlaying} />
+    </button>
+  );
+  const more = <MoreMenu chrome={chrome} compact={compact} />;
+
+  if (tier === "compact") {
+    return (
+      <div
+        className={styles.bar}
+        data-mode={chrome.barMode}
+        data-pointer={chrome.pointer}
+        data-tier={tier}
+        ref={barRef}
+        role="toolbar"
+        aria-label="Canvas tools"
+      >
+        <div className={styles.cluster}>
+          {undo}
+          {play}
+          <ToolChip chrome={chrome} onPick={onPickTool} active />
+          <button
+            type="button"
+            className={styles.btn}
+            aria-label="Tools"
+            aria-expanded={sheetSnap === "half" || sheetSnap === "full"}
+            title="Tool options"
+            onClick={() => setSheetSnap(toolsSlotSnap(sheetSnap))}
+          >
+            <ToolsIcon />
+          </button>
+          {more}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
       className={styles.bar}
       data-mode={chrome.barMode}
       data-pointer={chrome.pointer}
+      data-tier={tier}
       ref={barRef}
       role="toolbar"
       aria-label="Canvas tools"
     >
       <div className={styles.cluster} style={offset ? { transform: `translateX(${offset}px)` } : undefined}>
+        {undo}
         <button
           type="button"
           className={styles.btn}
-          aria-label="Undo"
-          title={`Undo — ${mod}Z`}
-          disabled={!undoEnabled}
-          onClick={() => applyUndo()}
+          aria-label="Redo"
+          title={`Redo — ${mod}⇧Z`}
+          disabled={!redoEnabled}
+          onClick={() => applyRedo()}
         >
-          <UndoIcon />
+          <RedoIcon />
         </button>
-        {compact ? null : (
-          <button
-            type="button"
-            className={styles.btn}
-            aria-label="Redo"
-            title={`Redo — ${mod}⇧Z`}
-            disabled={!redoEnabled}
-            onClick={() => applyRedo()}
-          >
-            <RedoIcon />
-          </button>
-        )}
         <span className={styles.divider} aria-hidden="true" />
-        <button
-          type="button"
-          className={`${styles.btn} ${styles.play}`}
-          aria-label={livePlaying ? "Pause live diagram" : "Play live diagram"}
-          aria-pressed={livePlaying}
-          title={livePlaying ? "Pause live diagram" : "Play live diagram"}
-          onClick={() => setLivePlaying(!livePlaying)}
-        >
-          <PlayIcon playing={livePlaying} />
-        </button>
+        {play}
         <span className={styles.divider} aria-hidden="true" />
         <button
           type="button"
@@ -96,8 +142,10 @@ export function BottomBar({
           aria-pressed={tool === "pen"}
           title={toolTitle("pen")}
           onClick={() => onPickTool("pen")}
+          onDoubleClick={() => lock("pen")}
         >
           <ToolIcon id="pen" />
+          {toolLocked && tool === "pen" ? <span className={styles.lockBadge}>LOCK</span> : null}
         </button>
         <button
           type="button"
@@ -106,8 +154,10 @@ export function BottomBar({
           aria-pressed={tool === "eraser"}
           title={toolTitle("eraser")}
           onClick={() => onPickTool("eraser")}
+          onDoubleClick={() => lock("eraser")}
         >
           <ToolIcon id="eraser" />
+          {toolLocked && tool === "eraser" ? <span className={styles.lockBadge}>LOCK</span> : null}
         </button>
         <ToolChip chrome={chrome} onPick={onPickTool} />
         <InkChip />
@@ -117,12 +167,20 @@ export function BottomBar({
             <button type="button" className={styles.clusterBtn} onClick={() => void saveDocumentFile()}>
               Save{isDocDirty() ? " •" : ""}
             </button>
-            <button type="button" className={styles.clusterBtn} onClick={() => setExportOpen(true, "page")}>
-              Export
-            </button>
-            <button type="button" className={styles.clusterBtn} onClick={() => setExportOpen(true, "video")}>
-              Export video
-            </button>
+            <span className={styles.split}>
+              <button type="button" className={styles.clusterBtn} onClick={() => setExportOpen(true, "page")}>
+                Export
+              </button>
+              <button
+                type="button"
+                className={styles.exportCaret}
+                aria-label="Export video"
+                title="Export video"
+                onClick={() => setExportOpen(true, "video")}
+              >
+                <CaretIcon />
+              </button>
+            </span>
             <button
               type="button"
               className={styles.clusterBtn}
@@ -133,24 +191,24 @@ export function BottomBar({
             </button>
           </>
         ) : null}
-        <span className={styles.divider} aria-hidden="true" />
-        <ZoomChip compact={compact} />
-        {compact ? null : (
-          <button
-            type="button"
-            className={styles.clusterBtn}
-            aria-pressed={stepsOpen}
-            title="Build-up steps"
-            onClick={() => setStepsOpen(!stepsOpen)}
-          >
-            Steps
-          </button>
-        )}
-        {compact ? null : (
-          <button type="button" className={styles.clusterBtn} title={`Commands — ${mod}K`} onClick={() => setCommandOpen(true)}>
-            ⌘K
-          </button>
-        )}
+        {tier === "full" ? (
+          <>
+            <span className={styles.divider} aria-hidden="true" />
+            <ZoomChip compact={compact} />
+            <button
+              type="button"
+              className={styles.clusterBtn}
+              aria-pressed={stepsOpen}
+              title="Build-up steps"
+              onClick={() => setStepsOpen(!stepsOpen)}
+            >
+              Steps
+            </button>
+            <button type="button" className={styles.clusterBtn} title={`Commands — ${mod}K`} onClick={() => setCommandOpen(true)}>
+              ⌘K
+            </button>
+          </>
+        ) : null}
         {persistError ? (
           <button
             type="button"
@@ -164,10 +222,24 @@ export function BottomBar({
             {persistWarning === "quota" ? "Storage full" : "Not saving"}
           </button>
         ) : null}
-        <MoreMenu chrome={chrome} compact={compact} />
+        {more}
       </div>
     </div>
   );
+}
+
+/** The Tools slot brings a hidden sheet back to Peek, and otherwise opens it at Half. */
+export function toolsSlotSnap(current: SheetSnap): SheetSnap {
+  return current === "hidden" ? "peek" : "half";
+}
+
+export type BarTier = "compact" | "medium" | "full";
+
+/** Compact: 5 slots. Medium: 8 slots. Expanded and up: the full dock. */
+export function barTier(sizeClass: SizeClass): BarTier {
+  if (sizeClass === "compact") return "compact";
+  if (sizeClass === "medium") return "medium";
+  return "full";
 }
 
 function ZoomChip({ compact }: { compact: boolean }) {

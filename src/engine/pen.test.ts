@@ -78,7 +78,7 @@ test("theme is stored as ic-theme and still reads a legacy ic-paper value", () =
   try {
     assert.equal(readStoredPaper(), "night");
     localStorage.setItem("ic-paper", "cream");
-    assert.equal(readStoredPaper(), "cream");
+    assert.equal(readStoredPaper(), "paper");
     persistPaper("paper");
     assert.equal(localStorage.getItem("ic-theme"), "paper");
     localStorage.removeItem("ic-paper");

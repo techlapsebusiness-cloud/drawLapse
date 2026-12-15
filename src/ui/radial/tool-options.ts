@@ -30,8 +30,8 @@ const SHAPES: readonly ShapeKind[] = [
   "stamp",
 ];
 const FILLS: readonly FillMode[] = ["none", "tint", "solid"];
-const ROUTES: readonly ConnectorRoute[] = ["straight", "curve", "z"];
-const HEADS: readonly ConnectorEnds[] = ["none", "arrow", "both"];
+export const ROUTES: readonly ConnectorRoute[] = ["straight", "curve", "z"];
+export const HEADS: readonly ConnectorEnds[] = ["none", "arrow", "both"];
 const TEXT_SIZES = [16, 20, 24, 32] as const;
 const TEXT_STYLES = ["bold", "italic"] as const;
 const ERASERS = [4, 10, 20, 36] as const;

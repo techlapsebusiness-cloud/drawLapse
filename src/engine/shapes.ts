@@ -325,6 +325,13 @@ export function createShapeFromBox(
     box.h = placed.h;
   }
   if (isTapExtent(box.w, box.h)) return null;
+  const archStamp = kind === "stamp" && extras?.stampStyle === "arch";
+  if (extras?.snap !== false && !archStamp) {
+    box.x = Math.round(box.x / 8) * 8;
+    box.y = Math.round(box.y / 8) * 8;
+    box.w = Math.max(8, Math.round(box.w / 8) * 8);
+    box.h = Math.max(8, Math.round(box.h / 8) * 8);
+  }
 
   if (kind === "circle") {
     const shape: Shape = {

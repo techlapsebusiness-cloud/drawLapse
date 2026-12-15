@@ -52,8 +52,8 @@ Do not merge landing density into the canvas, or canvas toolbars onto the landin
 3. **Quiet, not empty.** Hairline borders, `--ui` fills, no drop shadows except where a bar must lift off the board (selection bar, export modal).
 4. **One accent.** `#6965db` is focus, selection, primary landing CTA, frame wash, live particle. Do not introduce a second brand color. Heart/laser/error stays `#c0392b`.
 5. **Reuse strings.** If `src/shortcuts.ts` or PROJECT.md already has the sentence, use it. Do not rewrite “Play live diagram” to “Animate” or “Start.”
-6. **Hand-drawn on the board, crisp in the chrome.** Rough.js wobble is for shapes on paper. Toolbar icons are clean 24×24 strokes, ~1.7px, round caps.
-7. **Arch vs Sketch is a mode, not a skin.** Switching mode changes the side panel content, not the whole palette.
+6. **Exact on the board, quiet in the chrome.** Nodes, wires, and type follow the design tokens. Toolbar icons stay clean 24×24 strokes, ~1.7px, round caps.
+7. **The library is the default panel.** Annotate and the eraser take it only while those tools are active.
 8. **Local-first honesty.** No avatar, no “share,” no cloud glyph. File actions are Save / Open JSON. Dirty state is `Save •`.
 9. **Motion is for the diagram, not the chrome.** Live particles belong on arrows and stamps. UI may fade/slide 150–200ms. The floating radial bloom is the one chrome exception: a compositor `linear()` spring (k=420, c=26, ζ≈0.63, ~7.6% overshoot, ~310ms to 2%). No bounce on docks, no glow pulse on buttons. Honor `prefers-reduced-motion` with 120ms fades and no overshoot.
 10. **Fit a 13-inch laptop and an iPad.** If the dock wraps or collides with the selection bar, that is a bug, not a “mobile version.”
@@ -171,10 +171,8 @@ Always visible. Width 216px; **252px in Arch**. Scrolls. Content switches with t
 
 | Context | Contents |
 | --- | --- |
-| Always | Mode: **Sketch** / **Arch** segmented control |
-| Arch | “Click a component, then click once to place it.” + grouped stamp tiles (36×36 glyph, 10px caption, 2 columns) |
-| Sketch + stamp tool | 5 sketch stamps |
-| Pencil | Ink swatches, six size rows (a real stroke sample at that width). 34px rows, 44px on a coarse pointer. Theme, grid, and tilt shading are in More → Settings |
+| Library | “Click a component, then click once to place it.” + grouped stamp tiles, templates, and zones |
+| Annotate | Ink swatches, six size rows (a real stroke sample at that width). 34px rows, 44px on a coarse pointer. Theme, grid, and tilt shading are in More → Settings |
 | Arrow | Color, stroke, fill-adjacent options live on `.optBar` |
 | Laser | “Hold and drag — the red trail fades, nothing is saved” |
 | Text | “Click the canvas to type” |

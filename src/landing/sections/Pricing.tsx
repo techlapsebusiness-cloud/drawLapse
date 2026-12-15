@@ -43,7 +43,7 @@ export function Pricing() {
             <p className="price">₹0</p>
             <p className="priceNote">Free plan, no card</p>
             <ul>
-              <li>Infinite canvas, sketch, and all 60+ Arch stamps</li>
+              <li>Infinite canvas and the component library</li>
               <li>Live diagrams on the canvas</li>
               <li>PNG, JPEG, PDF, print</li>
               <li>JSON files and IndexedDB autosave</li>
