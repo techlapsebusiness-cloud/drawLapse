@@ -3,6 +3,7 @@ import express from "express";
 import helmet from "helmet";
 import { config } from "./config.js";
 import { purgeShares } from "./purgeShares.js";
+import { mountRoutes } from "./routes.js";
 
 const app = express();
 app.set("trust proxy", 1);
