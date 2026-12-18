@@ -1,15 +1,31 @@
 :root {
   --paper: #1a1916;
   --ui: #242320;
+  --surface: #242320;
   --ink: #f0ece4;
   --muted: #a39e93;
   --border: #3d3b36;
+  --line-2: #4a4741;
   --hover: #2e2c28;
   --pressed: #3a3833;
   --accent: #6965db;
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   color-scheme: dark;
+}
+
+:root[data-theme="paper"] {
+  --paper: #f7f5f0;
+  --ui: #fdfcfa;
+  --surface: #fdfcfa;
+  --ink: #1e1e1e;
+  --muted: #6f6b63;
+  --border: #dcd8cf;
+  --line-2: #c9c4ba;
+  --hover: #efece6;
+  --pressed: #e6e2da;
+  --accent: #5753c9;
+  color-scheme: light;
 }
 
 html,
@@ -35,4 +51,5 @@ body,
 *::before,
 *::after {
   box-sizing: border-box;
+  border-radius: 0;
 }

@@ -11,6 +11,8 @@ function stroke(id: string, y: number): Stroke {
     pts: [strokePt(0, y, 0.5, 0, Math.PI / 2), strokePt(40, y + 3, 0.7, 12, 1.2)],
     color: "#f0ece4",
     size: 2.4,
+    style: "solid",
+    opacity: 1,
     t0: 1000,
     t1: 1012,
   };

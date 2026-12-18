@@ -1,38 +1,82 @@
 import type { Viewport } from "./coords";
-import { outline } from "./ink";
-import type { Item, Scene, Stroke, StrokePt } from "./scene";
+import { solidOutline, strokeMarks, type Pt } from "./ink";
+import { strokePt, type Item, type Scene, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
 
 export type Box = { minX: number; minY: number; maxX: number; maxY: number };
-type Cached = { path: Path2D; box: Box };
 
-const cache = new WeakMap<Stroke, Cached>();
+/** Marks whose widths round to the same bucket: dots filled as one path, dashes stroked as one. */
+type Batch = { w: number; dots: Path2D | null; dashes: Path2D | null };
+/** What a stroke paints: a filled outline (solid) or batches of stamped marks (patterned). */
+type Geom = { fill: Path2D | null; batches: Batch[]; box: Box };
 
-function toPath(poly: readonly { x: number; y: number }[]): Path2D {
-  const path = new Path2D();
-  if (poly.length === 0) return path;
-  path.moveTo(poly[0]!.x, poly[0]!.y);
-  for (let i = 1; i < poly.length; i++) path.lineTo(poly[i]!.x, poly[i]!.y);
-  path.closePath();
-  return path;
+/** Mark widths are bucketed to this share of the nominal width, so a stroke is a handful of draw calls. */
+const WIDTH_BUCKET = 0.04;
+
+const cache = new WeakMap<Stroke, Geom>();
+
+function emptyBox(): Box {
+  return { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
 }
 
-function boxOf(poly: readonly { x: number; y: number }[]): Box {
-  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
-  for (const p of poly) {
-    if (p.x < box.minX) box.minX = p.x;
-    if (p.y < box.minY) box.minY = p.y;
-    if (p.x > box.maxX) box.maxX = p.x;
-    if (p.y > box.maxY) box.maxY = p.y;
+function grow(box: Box, x: number, y: number, r: number): void {
+  if (x - r < box.minX) box.minX = x - r;
+  if (y - r < box.minY) box.minY = y - r;
+  if (x + r > box.maxX) box.maxX = x + r;
+  if (y + r > box.maxY) box.maxY = y + r;
+}
+
+function build(pts: readonly StrokePt[], size: number, style: StrokeStyle, taperEnd = true, taper = true): Geom {
+  const box = emptyBox();
+  if (style === "solid") {
+    const poly = solidOutline(pts, size, taperEnd, taper);
+    const fill = new Path2D();
+    if (poly.length > 0) {
+      fill.moveTo(poly[0]!.x, poly[0]!.y);
+      for (const p of poly) {
+        fill.lineTo(p.x, p.y);
+        grow(box, p.x, p.y, 0);
+      }
+      fill.closePath();
+    }
+    return { fill, batches: [], box };
   }
-  return box;
+  const q = size * WIDTH_BUCKET;
+  const buckets = new Map<number, Batch>();
+  const batch = (w: number): Batch => {
+    const k = Math.max(1, Math.round(w / q));
+    let b = buckets.get(k);
+    if (!b) buckets.set(k, (b = { w: k * q, dots: null, dashes: null }));
+    return b;
+  };
+  for (const m of strokeMarks(pts, size, style, taperEnd, taper)) {
+    const b = batch(m.w);
+    if (m.kind === "dot") {
+      const r = b.w / 2;
+      b.dots ??= new Path2D();
+      b.dots.moveTo(m.x + r, m.y);
+      b.dots.arc(m.x, m.y, r, 0, Math.PI * 2);
+      grow(box, m.x, m.y, r);
+    } else {
+      b.dashes ??= new Path2D();
+      const first: Pt = m.pts[0]!;
+      b.dashes.moveTo(first.x, first.y);
+      for (const p of m.pts) {
+        b.dashes.lineTo(p.x, p.y);
+        grow(box, p.x, p.y, b.w / 2);
+      }
+    }
+  }
+  return { fill: null, batches: [...buckets.values()], box };
 }
 
-/** World-space geometry, built once per stroke; pan and zoom reuse it. */
-function geometry(stroke: Stroke): Cached {
+/**
+ * World-space geometry, built once per stroke; pan, zoom and every repaint reuse it. A stroke's
+ * points, size and style never change after commit, so the stroke object is the cache key.
+ */
+function geometry(stroke: Stroke): Geom {
   let hit = cache.get(stroke);
   if (!hit) {
-    const poly = outline(stroke.pts, stroke.size);
-    hit = { path: toPath(poly), box: boxOf(poly) };
+    hit = build(stroke.pts, stroke.size, stroke.style);
     cache.set(stroke, hit);
   }
   return hit;
@@ -56,10 +100,43 @@ export function clearCanvas(ctx: CanvasRenderingContext2D): void {
 export function drawItem(ctx: CanvasRenderingContext2D, item: Item): void {
   switch (item.type) {
     case "stroke":
-      ctx.fillStyle = item.color;
-      ctx.fill(geometry(item).path);
+      paint(ctx, geometry(item), item.color, item.opacity);
   }
 }
+
+let inkSwap: ReadonlyMap<string, string> = new Map();
+
+/**
+ * Each theme's default ink is drawn as the other theme's while that theme is showing, so a
+ * page drawn in Night stays legible on Paper. Only display changes; saved colours do not.
+ */
+export function setInkSwap(swap: ReadonlyMap<string, string>): void {
+  inkSwap = swap;
+}
+
+/** Within a mark the width never changes; round caps on the dashes come from the canvas. */
+function paint(ctx: CanvasRenderingContext2D, g: Geom, color: string, opacity: number): void {
+  const ink = inkSwap.get(color) ?? color;
+  ctx.fillStyle = ink;
+  ctx.globalAlpha = opacity;
+  if (g.fill) ctx.fill(g.fill);
+  if (g.batches.length > 0) {
+    ctx.strokeStyle = ink;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const b of g.batches) {
+      if (b.dots) ctx.fill(b.dots);
+      if (b.dashes) {
+        ctx.lineWidth = b.w;
+        ctx.stroke(b.dashes);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** What the pencil will draw with. `px` is screen px; strokes store it divided by zoom. */
+export type Pen = { color: string; px: number; style: StrokeStyle; opacity: number };
 
 const overlaps = (a: Box, b: Box): boolean => !(a.maxX < b.minX || a.minX > b.maxX || a.maxY < b.minY || a.minY > b.maxY);
 
@@ -120,12 +197,42 @@ export function paintWet(
   dpr: number,
   pts: readonly StrokePt[],
   predicted: readonly StrokePt[],
-  color: string,
-  size: number,
+  stroke: { color: string; size: number; style: StrokeStyle; opacity: number },
 ): void {
   clearCanvas(ctx);
   if (pts.length === 0) return;
   applyView(ctx, v, dpr);
-  ctx.fillStyle = color;
-  ctx.fill(toPath(outline(predicted.length ? [...pts, ...predicted] : pts, size, false)));
+  const all = predicted.length ? [...pts, ...predicted] : pts;
+  paint(ctx, build(all, stroke.size, stroke.style, false), stroke.color, stroke.opacity);
+}
+
+/**
+ * Draws a sample stroke through the real engine into a small canvas, for the rail cells and
+ * pickers. `width` is in CSS px; the sample runs left to right with a gentle wave.
+ */
+export function paintPreview(
+  canvas: HTMLCanvasElement,
+  stroke: { color: string; width: number; style: StrokeStyle; opacity: number },
+  shape: "wave" | "flat" = "wave",
+): void {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  clearCanvas(ctx);
+  const pad = Math.min(w / 2 - 1, stroke.width / 2 + 3);
+  const amp = shape === "wave" ? Math.max(0, h / 2 - stroke.width / 2 - 3) * 0.6 : 0;
+  const pts: StrokePt[] = [];
+  const n = Math.max(8, Math.round((w - pad * 2) / 1.5));
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    pts.push(strokePt(pad + u * (w - pad * 2), h / 2 - Math.sin(u * Math.PI * 2) * amp, 1, i * 16, Math.PI / 2));
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paint(ctx, build(pts, stroke.width, stroke.style, true, false), stroke.color, stroke.opacity);
 }

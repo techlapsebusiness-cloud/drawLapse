@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AUTOSAVE_MS, createAutosave, type SaveState } from "./autosave.ts";
+import { AUTOSAVE_MS, BUSY_RETRY_MS, createAutosave, type SaveState } from "./autosave.ts";
 
 function harness(save: () => Promise<void> = async () => {}) {
   const timers = new Map<number, { fn: () => void; ms: number }>();
@@ -54,6 +54,51 @@ test("a change during a save queues exactly one more save", async () => {
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(h.states.at(-1), "unsaved");
   assert.equal(h.timers.size, 1);
+});
+
+test("a save that comes due mid-gesture waits until the gesture ends", async () => {
+  let busy = true;
+  const timers: { fn: () => void; ms: number }[] = [];
+  let saves = 0;
+  const autosave = createAutosave({
+    save: async () => {
+      saves++;
+    },
+    onState: () => {},
+    setTimer: (fn, ms) => timers.push({ fn, ms }),
+    clearTimer: () => {},
+    isBusy: () => busy,
+  });
+  autosave.change();
+  timers.shift()!.fn();
+  timers.shift()!.fn();
+  assert.equal(saves, 0);
+  assert.equal(timers[0]!.ms, BUSY_RETRY_MS);
+  busy = false;
+  timers.shift()!.fn();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(saves, 1);
+});
+
+test("with an idle hook, the save runs only once the hook fires", async () => {
+  const timers: (() => void)[] = [];
+  const idle: (() => void)[] = [];
+  let saves = 0;
+  const autosave = createAutosave({
+    save: async () => {
+      saves++;
+    },
+    onState: () => {},
+    setTimer: (fn) => timers.push(fn),
+    clearTimer: () => {},
+    whenIdle: (fn) => idle.push(fn),
+  });
+  autosave.change();
+  timers.shift()!();
+  assert.equal(saves, 0);
+  idle.shift()!();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(saves, 1);
 });
 
 test("a failed save reports error", async () => {

@@ -1,5 +1,8 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { backgroundFor, type BgStyle } from "../canvas/background";
 import { getScene, subscribeDoc } from "../canvas/doc";
+import { THEME_INK } from "./settings";
+import { setInkSwap } from "../canvas/render";
 import { bindCanvas, type CanvasHandle } from "../canvas/surface";
 import { Icon } from "./Icon";
 import { useUI } from "./store";
@@ -17,6 +20,7 @@ export function CanvasView() {
   const handleRef = useRef<CanvasHandle | null>(null);
   const tool = useUI((s) => s.tool);
   const panel = useUI((s) => s.panel);
+  const theme = useUI((s) => s.theme);
   const zoom = useSyncExternalStore(subscribeDoc, () => getScene().viewport.zoom);
 
   useEffect(() => {
@@ -30,6 +34,11 @@ export function CanvasView() {
       wet,
       getTool: () => useUI.getState().tool,
       getSelectedId: selectedId,
+      getPen: () => {
+        const s = useUI.getState();
+        return { color: s.penColor, px: s.penSize, style: s.penStyle, opacity: s.penOpacity };
+      },
+      getFingerDraws: () => useUI.getState().fingerDraws === "on",
       onSelect: (id) => useUI.getState().dispatchPanel(id ? { type: "select", itemId: id } : { type: "clear" }),
       onRemoved: (itemIds) => useUI.getState().dispatchPanel({ type: "removed", itemIds }),
     });
@@ -43,6 +52,34 @@ export function CanvasView() {
   useEffect(() => {
     handleRef.current?.repaint();
   }, [panel]);
+
+  useEffect(() => {
+    const other = theme === "night" ? "paper" : "night";
+    setInkSwap(new Map([[THEME_INK[other], THEME_INK[theme]]]));
+    handleRef.current?.repaint();
+  }, [theme]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let last: BgStyle | null = null;
+    const apply = (): void => {
+      const s = useUI.getState();
+      const bg = backgroundFor(s.bgPattern, s.bgGap, s.bgContrast, THEME_INK[s.theme], getScene().viewport);
+      if (last && bg.image === last.image && bg.size === last.size && bg.position === last.position) return;
+      if (bg.image !== last?.image) host.style.backgroundImage = bg.image;
+      host.style.backgroundSize = bg.size;
+      host.style.backgroundPosition = bg.position;
+      last = bg;
+    };
+    apply();
+    const stopDoc = subscribeDoc(apply);
+    const stopUI = useUI.subscribe(apply);
+    return () => {
+      stopDoc();
+      stopUI();
+    };
+  }, []);
 
   return (
     <div ref={hostRef} className={styles.canvas} data-tool={tool} data-canvas="">

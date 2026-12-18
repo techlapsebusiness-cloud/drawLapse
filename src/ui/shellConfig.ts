@@ -28,5 +28,4 @@ export const COMING = {
   export: "Export — coming soon: SVG, PNG and PDF of the page",
   share: "Share — coming soon",
   play: "Play — coming soon: replay strokes in the order they were drawn",
-  settings: "Settings — coming soon",
 } as const;

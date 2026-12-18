@@ -40,6 +40,7 @@ export const ICONS = {
   undo: "M8.2 8.2H4v4.2M4.6 12.2a8 8 0 1 0 2.3-6.5",
   redo: "M15.8 8.2H20v4.2M19.4 12.2a8 8 0 1 1-2.3-6.5",
   tools: "M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z",
+  canvas: "M4.5 4.5h15v15h-15zM9 9h.01M15 9h.01M9 15h.01M15 15h.01",
   caret: "M8 10l4 4 4-4",
   more: "M6.5 12h.01M12 12h.01M17.5 12h.01",
   menu: "M5 7h14M5 12h14M5 17h14",

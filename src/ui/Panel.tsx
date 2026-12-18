@@ -3,6 +3,7 @@ import { getScene, subscribeDoc } from "../canvas/doc";
 import type { Stroke } from "../canvas/scene";
 import { Icon } from "./Icon";
 import type { PanelContext } from "./panel";
+import { STYLE_LABEL } from "./settings";
 import { useUI } from "./store";
 import styles from "./shell.module.css";
 
@@ -24,6 +25,10 @@ function Properties({ itemId }: { itemId: string }) {
       </dd>
       <dt>Width</dt>
       <dd>{item.size.toFixed(2)}</dd>
+      <dt>Style</dt>
+      <dd>{STYLE_LABEL[item.style]}</dd>
+      <dt>Opacity</dt>
+      <dd>{Math.round(item.opacity * 100)} %</dd>
       <dt>Points</dt>
       <dd>{item.pts.length}</dd>
       <dt>Drawn in</dt>

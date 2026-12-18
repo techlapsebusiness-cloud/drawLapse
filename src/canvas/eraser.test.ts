@@ -7,7 +7,7 @@ import { strokePt, type Stroke } from "./scene.ts";
 function line(id: string, y: number, size = 2): Stroke {
   const pts = [];
   for (let x = 0; x <= 100; x += 10) pts.push(strokePt(x, y, 0.5, x, Math.PI / 2));
-  return { type: "stroke", id, pts, color: "#f0ece4", size, t0: 0, t1: 100 };
+  return { type: "stroke", id, pts, color: "#f0ece4", size, style: "solid", opacity: 1, t0: 0, t1: 100 };
 }
 
 test("eraser hit at 100%: on the line hits, 1px off hits, 20px off misses", () => {
@@ -27,7 +27,7 @@ test("eraser reach is screen px: at 400% the same 20 screen px still misses, 1 s
 });
 
 test("a single-point stroke is erasable", () => {
-  const dot: Stroke = { type: "stroke", id: "d", pts: [strokePt(10, 10, 0.5, 0, Math.PI / 2)], color: "#fff", size: 2, t0: 0, t1: 0 };
+  const dot: Stroke = { type: "stroke", id: "d", pts: [strokePt(10, 10, 0.5, 0, Math.PI / 2)], color: "#fff", size: 2, style: "solid", opacity: 1, t0: 0, t1: 0 };
   assert.equal(strokeHit(dot, worldPt(12, 10), ERASER_PX), true);
   assert.equal(strokeHit(dot, worldPt(40, 10), ERASER_PX), false);
 });

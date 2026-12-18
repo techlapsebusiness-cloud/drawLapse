@@ -37,16 +37,28 @@ Undo is ⌘Z / Ctrl+Z. Redo is ⇧⌘Z, ⇧Ctrl+Z, or Ctrl+Y.
 
 ### Pencil
 
-One pen, no presets, one color (`#f0ece4`), nominal width 2.4 screen px at the zoom the stroke starts at.
+One pen. Its colour, width, opacity and style are chosen from the rail and apply to the next stroke; a stroke reads them once at pen-down. Width is screen px at the zoom the stroke starts at, stored divided by zoom.
+
+| Setting | Choices |
+| --- | --- |
+| Width | 1.5, 3, 5, 8, 12, 18 px (default 3) |
+| Opacity | 20, 40, 60, 80, 100 % (default 100) |
+| Style | solid, dash, dot, dash-dot (default solid) |
+| Colour | 8 hues × 3 shades, 8 neutrals, a custom colour by picker or hex, and the last 8 used (default `#f0ece4`) |
 
 `PEN = { thinning: 0.60, taperIn: 6, taperOut: 10, speed: 0.28, tilt: 0.42 }`
 
 - **Width** comes from pressure (through a smoothstep, floored so the lightest touch still marks), speed (fast thins, measured in nib widths per ms so zoom does not change it), and tilt (laying the pencil over widens it). Starts and ends taper.
-- **Positions are never filtered.** Every sample is stored where it was drawn. The only drop is a sample closer than 0.18 screen px to the previous one. Curves between samples are drawn with a render-only spline; stored points are unchanged.
+- **Positions of a solid stroke are never filtered.** Every sample is stored where it was drawn. The only drop is a sample closer than 0.18 screen px to the previous one. Curves between samples are drawn with a render-only spline; stored points are unchanged.
+- A dashed, dotted or dash-dot stroke is smoothed at draw time (a short average, then points closer than a quarter of the nominal width are dropped) and every mark is the nominal width. Pressure, speed and tilt do not change it. The stored samples are still the raw ones.
 - A tap is a dot. There is no minimum point count.
 - Coalesced pointer events are all used. Predicted events are drawn on the wet layer only and never stored.
 - Tilt reads `tiltX`/`tiltY` when present, otherwise `altitudeAngle`, otherwise upright. Mouse and touch are always upright.
 - `pointercancel` ends a stroke exactly like `pointerup`.
+
+### Stroke styles
+
+Dashed, dotted and dash-dot strokes are stamped, not outlined. The centreline is smoothed at draw time — a triangular average over five samples, then anything closer than a quarter of the nominal width is dropped — then a centripetal Catmull-Rom through what remains, resampled at uniform arc length (`min(0.75, width/4)` world units) and walked from the first sample. Marks are cut exactly at the pattern distances, so a redraw or a longer wet stroke does not move earlier marks. A dot is a filled circle of the nominal width; a dash is a polyline along the path stroked at that same width with round caps. Pressure, speed and tilt do not change a patterned stroke. The rhythm is in multiples of the nominal width — dash on 4 / off 3, dot on 0 / off 2.4, dash-dot on 4 / off 2 then on 0 / off 2 — and zoom changes neither the rhythm nor the width. Marks are built once per committed stroke and cached. Solid strokes stay one filled outline, still varying with pressure, speed and tilt, and are not smoothed. Strokes saved before styles existed load as solid at full opacity. Set `localStorage["ic-ink-trace"]` to `1` before loading to keep each finished stroke's raw samples on `window.__inkTraces`.
 
 ### Eraser
 
@@ -58,10 +70,11 @@ A command stack: `add` (one stroke) and `remove` (every stroke one erase gesture
 
 ### Pan and zoom
 
-- Two-finger drag pans; pinch zooms, anchored between the fingers.
+- Two-finger drag pans; pinch zooms, anchored between the fingers. Two or more touches are always that gesture, including while a pen stroke is in progress; the pen stroke is kept.
 - Space + drag pans with any tool. Trackpad scroll pans. Ctrl/⌘ + wheel (and trackpad pinch) zooms, anchored at the pointer.
 - Zoom range 10%–800%. The zoom cluster (−, percentage, +) sits bottom-right; the percentage resets to 100%. Its buttons zoom around the centre of the view.
-- Palm rejection: touches are ignored while a pen is down and for 700ms after it lifts. Once a pen has been seen, one finger no longer draws; two fingers still pan and pinch.
+- Palm rejection is pen-exclusive for the page load. `penSeen` is memory only: it is not stored and it does not expire on a timer. Until a pen event, a finger uses the current tool. After a pen or a pencil hover, one finger pans and never draws, except while the pen is down, hovering, or for 700ms after it lifts or the hover ends — that single touch is dropped, with no stroke and no pan. A one-finger stroke or pan already in progress is discarded when the pen goes down or a hover starts. The discard is not an undo step. `pointercancel` ends a stroke the same way `pointerup` does. Hover is used only when the browser sends it (`pointerover` / a pen move with no button); otherwise pen-down still cancels the palm stroke. Contact width and height are not read. Set `localStorage["ic-palm-log"]` to `1` before loading to log `pointerType`, `pointerId`, `width`, `height`, `pressure` and the touch count.
+- Finger draws, in canvas settings, default off. On, a finger uses the current tool and palm rejection is skipped. A reload with no pen is neutral again, so a finger draws without the setting.
 
 ### Saving
 
@@ -72,14 +85,28 @@ Autosave to IndexedDB 800ms after the last change. The top bar shows the state a
 Three surfaces: **top bar**, **rail**, **panel**.
 
 - **Top bar:** menu (Account) · `Untitled` · save caption · Undo · Redo · Snap │ Export · Share · Play.
-- **Rail:** Select · Pan ─ Pencil · Eraser ─ Settings.
-- **Panel:** Properties of the selected stroke (type, color, width, point count, time to draw). Hidden when nothing is selected.
+- **Rail:** Select · Pan · Pencil · Eraser ─ colour · size · style ─ canvas.
+- **Panel:** Properties of the selected stroke (type, colour, width, style, opacity, point count, time to draw). Hidden when nothing is selected. There is no permanent pencil panel: pen options live in the rail.
 
-Snap, Export, Share, Play, and Settings are visible but disabled, each with a tooltip saying it is coming. They do nothing yet.
+**Rail state cells.** The colour cell is a filled square; the size cell is a stroke at the current width; the style cell is the current pattern. Size and style are drawn by the page's own outline and dash code (`paintPreview`), so a cell cannot disagree with the ink. Each opens a popover:
+
+- Popovers sit against the rail's right edge, level with their trigger, clamped 6px inside the canvas, and never over its centre. Widths: colour 260, size 250, style 214 (touch: 308, 298, 214, to fit the 32px swatches and 46px cells).
+- Picking a style closes it; picking a size, opacity or colour keeps it open. Tapping the open trigger closes it; Esc closes it.
+- There is no scrim. A capture-phase `pointerdown` listener on `document` closes the popover and lets the same event through, so the pen-down that dismisses it also draws.
+
+**Canvas settings** (the canvas button) is a centred 320px dialog, closed by Esc, × or a tap outside. Background none/dots/grid/lines, spacing 14/22/32/44, contrast 25/50/75/100 %, snap, theme Night/Paper, finger draws off/on (default off); every choice shows a real preview. The background is a CSS SVG tile on the canvas host, anchored to world space; below 9 screen px it doubles its spacing. It is not a third canvas. On Paper, strokes in Night's default ink draw in Paper's, and the reverse; saved colours do not change.
+
+**Look.** Every corner is square. Cells are squares with a 1px `--line-2` border, no fill, and an accent border when on. Values are IBM Plex Mono. No sliders, toggles, round dots, or shadows on controls. Sizes branch on `pointer: coarse` only: rail 52/60, cell 38/46, icon 18/20, swatch 26/32.
+
+**Keys.** V H P E tools · 1–4 style · `[` `]` size · Esc closes.
+
+**Remembered** in `localStorage`: `ic-pen-style`, `ic-pen-size`, `ic-pen-color`, `ic-pen-opacity`, `ic-pen-recent`, `ic-canvas-pattern`, `ic-canvas-gap`, `ic-canvas-contrast`, `ic-canvas-snap`, `ic-finger-draws`, `ic-theme`. A value that is not one of the choices falls back to its default. `penSeen` is not among them.
+
+Snap (top bar and the canvas dialog's "on"), Export, Share and Play are visible but disabled, each with a tooltip saying it is coming. They do nothing yet.
 
 ### Not in the canvas
 
-Shapes, arrows and connectors, text, sticky notes, frames and zones, architecture components, live motion, laser, replay and video export, page export, find, command palette, multiple documents, JSON files, themes, color and width choice, ink-to-shape conversion, hand-drawn rendering, position smoothing. Collaboration, cloud sync, and share links have never existed.
+Shapes, arrows and connectors, text, sticky notes, frames and zones, architecture components, live motion, laser, replay and video export, page export, find, command palette, multiple documents, JSON files, ink-to-shape conversion, hand-drawn rendering, position smoothing. Collaboration, cloud sync, and share links have never existed.
 
 ---
 
@@ -139,14 +166,17 @@ Dependencies: `react`, `react-dom`, `zustand`, `firebase`. `perfect-freehand` an
 | --- | --- |
 | `src/canvas/coords.ts` | Spaces, `toWorld`/`toScreen`, anchored zoom, zoom clamp |
 | `src/canvas/scene.ts` | Scene types, `serializeScene`/`deserializeScene`, version check |
-| `src/canvas/ink.ts` | `PEN`, width model, outline geometry |
+| `src/canvas/ink.ts` | `PEN`, width model, dash runs, outline geometry |
+| `src/canvas/background.ts` | Background pattern as a world-anchored CSS tile |
 | `src/canvas/tilt.ts` | Tilt ↔ altitude conversion, dual read path |
 | `src/canvas/render.ts` | Geometry cache, `applyView`, paper and wet paints |
 | `src/canvas/surface.ts` | Pointer, wheel and key input; gestures; palm rejection |
+| `src/canvas/palm.ts` | Pen-exclusive decisions: draw, pan, drop, never from contact size |
 | `src/canvas/eraser.ts` | Whole-stroke hit testing |
 | `src/canvas/history.ts` | Command stack |
 | `src/canvas/doc.ts`, `persist.ts`, `autosave.ts` | Live scene, IndexedDB, debounced save |
 | `src/ui/` | Shell: `TopBar`, `Rail`, `Panel` (+ `panel.ts` state machine), `CanvasView`, account and auth |
+| `src/ui/settings.ts`, `PenPopovers.tsx`, `Popover.tsx`, `CanvasModal.tsx` | Pen and canvas choices, storage keys, popovers, canvas dialog |
 | `src/_attic/` | Removed code, reference only. Lint forbids importing it; tsconfig excludes it; it is never bundled. |
 
 ### Checks

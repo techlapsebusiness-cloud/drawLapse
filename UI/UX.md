@@ -105,9 +105,9 @@ Bottom-right of the canvas, 12px from both edges (plus the safe-area inset): −
 | Two fingers on a touchscreen | Pan and pinch-zoom, anchored between the fingers |
 
 - Shortcuts are ignored while typing in a field.
-- The canvas has `touch-action: none`; the browser never scrolls or zooms the page from it.
-- Palm rejection: touches do nothing while a pen is down and for 700ms after it lifts. After a pen has been used, a single finger does not draw.
-- Each pen, mouse, or finger gesture is one undo step: one stroke, or everything one eraser drag removed.
+- The canvas has `touch-action: none` on the canvas only; the browser never scrolls or zooms the page from it. `overscroll-behavior: none` is set on the canvas and on `html, body`.
+- Palm rejection: once a pen or a pencil hover has been seen this session, one finger pans and does not draw. A single touch is dropped while the pen is down, hovering, or for 700ms after it lifts, and a finger stroke already started is discarded without becoming an undo. Two fingers still pinch. Finger draws (canvas settings, off by default, remembered) lets a finger use the tool. A fresh load with no pen lets a finger draw.
+- Each pen, mouse, or finger gesture is one undo step: one stroke, or everything one eraser drag removed. A discarded palm stroke is not a step.
 - Cursors: crosshair for Pencil and Eraser, grab for Pan and while Space is held, the default arrow for Select.
 
 ---

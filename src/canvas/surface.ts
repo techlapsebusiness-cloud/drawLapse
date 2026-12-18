@@ -1,23 +1,28 @@
 import { clampZoom, panBy, screenPt, toWorld, zoomAt, type ScreenPt, type Viewport, type WorldPt } from "./coords";
-import { getScene, setViewport, subscribeDoc } from "./doc";
+import { getScene, setInteracting, setViewport, subscribeDoc } from "./doc";
 import { ERASER_PX, hitsAlong, topmostHit } from "./eraser";
 import { commit } from "./history";
 import { DROP_PX } from "./ink";
-import { applyView, clearCanvas, drawItem, paintPaper, paintRegion, paintWet, strokeBox } from "./render";
-import { strokePt, type Item, type Stroke, type StrokePt } from "./scene";
+import { discardsTouchGesture, singleTouch, type PalmView } from "./palm";
+import { applyView, clearCanvas, drawItem, paintPaper, paintRegion, paintWet, strokeBox, type Pen } from "./render";
+import { strokePt, type Item, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
 import { readAltitude } from "./tilt";
 
 export type CanvasTool = "select" | "pan" | "pencil" | "eraser";
 
-/** Touches are ignored for this long after the pen lifts. */
-export const PALM_GRACE_MS = 700;
-export const INK_COLOR = "#f0ece4";
-/** Pencil width in screen px at the zoom the stroke starts at. */
-export const INK_PX = 2.4;
 const WHEEL_ZOOM = 0.0025;
 const BUTTON_ZOOM = 1.25;
 /** Quiet time after a zoom before the resampled paper is redrawn crisp. */
 const SETTLE_MS = 150;
+/** A wheel or trackpad gesture counts as ongoing until this long after its last event. */
+const WHEEL_IDLE_MS = 250;
+
+/** `crypto.randomUUID` exists only in secure contexts; a tablet on the dev server's LAN address is not one. */
+function newId(): string {
+  if (typeof crypto.randomUUID === "function" && window.isSecureContext) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(b, (n) => n.toString(16).padStart(2, "0")).join("");
+}
 
 export type CanvasOptions = {
   host: HTMLElement;
@@ -25,6 +30,10 @@ export type CanvasOptions = {
   wet: HTMLCanvasElement;
   getTool: () => CanvasTool;
   getSelectedId: () => string | null;
+  /** Read once at pen-down; changing settings mid-stroke does not alter the stroke. */
+  getPen: () => Pen;
+  /** Canvas setting. Read per event so it applies without rebinding. */
+  getFingerDraws: () => boolean;
   onSelect: (id: string | null) => void;
   onRemoved: (ids: string[]) => void;
 };
@@ -38,10 +47,23 @@ export type CanvasHandle = {
 
 type Gesture =
   | { kind: "idle" }
-  | { kind: "draw"; id: number; touch: boolean; pts: StrokePt[]; t0Stamp: number; t0: number; last: ScreenPt; size: number }
+  | {
+      kind: "draw";
+      id: number;
+      touch: boolean;
+      pts: StrokePt[];
+      t0Stamp: number;
+      t0: number;
+      last: ScreenPt;
+      size: number;
+      color: string;
+      style: StrokeStyle;
+      opacity: number;
+    }
   | { kind: "erase"; id: number; touch: boolean; last: WorldPt; hits: Set<Item> }
-  | { kind: "pan"; id: number; touch: boolean; last: ScreenPt }
-  | { kind: "pinch"; ids: [number, number]; anchor: WorldPt; dist0: number; zoom0: number };
+  | { kind: "pan"; id: number; touch: boolean; last: ScreenPt };
+
+type Pinch = { ids: [number, number]; anchor: WorldPt; dist0: number; zoom0: number };
 
 type PointerLike = {
   clientX: number;
@@ -75,9 +97,20 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
   let spaceDown = false;
   let penDown = false;
   let penSeen = false;
+  let penHovering = false;
+  /** `-Infinity` until a pen lifts, so the grace window cannot trip at page load. */
   let lastPenUp = -Infinity;
+  /** Independent of the pen stroke, so a pinch is never cancelled in order to draw. */
+  let pinch: Pinch | null = null;
+  let wheeling = false;
   const touches = new Map<number, ScreenPt>();
   const hidden = new Set<Item>();
+  let debugPalm = false;
+  try {
+    debugPalm = localStorage.getItem("ic-palm-log") === "1";
+  } catch {
+    debugPalm = false;
+  }
 
   /** The input boundary: client px → screen px. World conversion happens right after, once. */
   const local = (e: { clientX: number; clientY: number }): ScreenPt => screenPt(e.clientX - rect.left, e.clientY - rect.top);
@@ -175,7 +208,24 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       clearCanvas(wetCtx);
       return;
     }
-    paintWet(wetCtx, getScene().viewport, dpr, gesture.pts, predicted, INK_COLOR, gesture.size);
+    paintWet(wetCtx, getScene().viewport, dpr, gesture.pts, predicted, gesture);
+  };
+
+  /** Coalesced pencil samples arrive faster than a frame. One wet paint per frame is enough. */
+  let wetFrame = 0;
+  let wetPredicted: StrokePt[] = [];
+  const requestWet = (predicted: StrokePt[]): void => {
+    wetPredicted = predicted;
+    if (wetFrame) return;
+    wetFrame = requestAnimationFrame(() => {
+      wetFrame = 0;
+      paintWetNow(wetPredicted);
+    });
+  };
+  const cancelWet = (): void => {
+    if (!wetFrame) return;
+    cancelAnimationFrame(wetFrame);
+    wetFrame = 0;
   };
 
   const resize = (): void => {
@@ -210,7 +260,9 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     }
   };
 
+  /** Drops the in-progress gesture. Nothing is committed, so a palm stroke never reaches undo. */
   const cancelGesture = (): void => {
+    cancelWet();
     if (gesture.kind === "erase") {
       for (const item of gesture.hits) hidden.delete(item);
       schedulePaper();
@@ -219,13 +271,82 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     clearCanvas(wetCtx);
   };
 
+  const palmNow = (): PalmView => ({
+    penSeen,
+    penDown,
+    penHovering,
+    lastPenUp,
+    touchCount: touches.size,
+    fingerDraws: o.getFingerDraws(),
+  });
+
+  const logPalm = (e: PointerEvent): void => {
+    if (!debugPalm) return;
+    console.info("[palm]", e.type, {
+      pointerType: e.pointerType,
+      pointerId: e.pointerId,
+      width: e.width,
+      height: e.height,
+      pressure: e.pressure,
+      buttons: e.buttons,
+      touches: touches.size,
+    });
+  };
+
+  /**
+   * A finger stroke or pan already underway was the palm arriving first.
+   * Runs on every pen-down and on the transition into hover, not inside a timing window.
+   */
+  const discardSingleTouch = (): void => {
+    if (gesture.kind === "idle") return;
+    if (!discardsTouchGesture(gesture.touch, o.getFingerDraws())) return;
+    cancelGesture();
+  };
+
+  const releaseTouch = (id: number): void => {
+    touches.delete(id);
+    try {
+      host.releasePointerCapture(id);
+    } catch {
+      /* not captured */
+    }
+  };
+
+  /** Forgets palm contacts. A live pinch, and a stroke finger-draws chose to keep, stay. */
+  const releaseLooseTouches = (): void => {
+    const keep = new Set(pinch?.ids ?? []);
+    if (gesture.kind !== "idle") keep.add(gesture.id);
+    for (const id of [...touches.keys()]) {
+      if (!keep.has(id)) releaseTouch(id);
+    }
+  };
+
+  const notePenDown = (): void => {
+    penSeen = true;
+    penDown = true;
+    penHovering = false;
+    discardSingleTouch();
+    releaseLooseTouches();
+  };
+
+  const syncInteracting = (): void => setInteracting(wheeling || gesture.kind !== "idle" || pinch !== null);
+
+  const noteHover = (hovering: boolean): void => {
+    penSeen = true;
+    if (penDown) return;
+    if (hovering === penHovering) return;
+    penHovering = hovering;
+    if (hovering) discardSingleTouch();
+    else lastPenUp = performance.now();
+    syncInteracting();
+  };
+
   const startPinch = (): void => {
     const [a, b] = [...touches.entries()];
     if (!a || !b) return;
     const mid = screenPt((a[1].x + b[1].x) / 2, (a[1].y + b[1].y) / 2);
     const v = getScene().viewport;
-    gesture = {
-      kind: "pinch",
+    pinch = {
       ids: [a[0], b[0]],
       anchor: toWorld(mid, v),
       dist0: Math.max(1, Math.hypot(a[1].x - b[1].x, a[1].y - b[1].y)),
@@ -233,15 +354,47 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     };
   };
 
+  const applyPinch = (): void => {
+    if (!pinch) return;
+    const a = touches.get(pinch.ids[0]);
+    const b = touches.get(pinch.ids[1]);
+    if (!a || !b) return;
+    const zoom = clampZoom((pinch.zoom0 * Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))) / pinch.dist0);
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    setViewport({ x: pinch.anchor.x - mx / zoom, y: pinch.anchor.y - my / zoom, zoom });
+  };
+
+  const inkTraces: { pointerType: string; size: number; style: string; pts: { x: number; y: number; p: number; t: number; alt: number }[] }[] = [];
+  /** Dev recording. Set localStorage `ic-ink-trace` to `1`, draw, then copy `window.__inkTraces`. */
+  const recordTrace = (g: Extract<Gesture, { kind: "draw" }>, pointerType: string): void => {
+    let on = false;
+    try {
+      on = localStorage.getItem("ic-ink-trace") === "1";
+    } catch {
+      on = false;
+    }
+    if (!on) return;
+    inkTraces.push({
+      pointerType,
+      size: g.size,
+      style: g.style,
+      pts: g.pts.map((p) => ({ x: p.x, y: p.y, p: p.p, t: p.t, alt: p.alt })),
+    });
+    (window as unknown as { __inkTraces: typeof inkTraces }).__inkTraces = inkTraces;
+  };
+
   const commitStroke = (g: Extract<Gesture, { kind: "draw" }>): void => {
     const scene = getScene();
     const last = g.pts[g.pts.length - 1]!;
     const stroke: Stroke = {
       type: "stroke",
-      id: crypto.randomUUID(),
+      id: newId(),
       pts: g.pts,
-      color: INK_COLOR,
+      color: g.color,
       size: g.size,
+      style: g.style,
+      opacity: g.opacity,
       t0: g.t0,
       t1: g.t0 + last.t,
     };
@@ -255,27 +408,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     clearCanvas(wetCtx);
   };
 
-  const onDown = (e: PointerEvent): void => {
-    if (!(e.target instanceof HTMLCanvasElement)) return;
-    const s = local(e);
-    const touch = e.pointerType === "touch";
-    if (e.pointerType === "pen") {
-      penSeen = true;
-      penDown = true;
-      if (gesture.kind === "pinch" || (gesture.kind !== "idle" && gesture.touch)) cancelGesture();
-      touches.clear();
-    }
-    if (touch) {
-      if (penDown || e.timeStamp - lastPenUp < PALM_GRACE_MS) return;
-      touches.set(e.pointerId, s);
-      if (touches.size === 2) {
-        cancelGesture();
-        capture(e);
-        startPinch();
-        return;
-      }
-      if (touches.size > 2 || penSeen) return;
-    }
+  const beginTool = (e: PointerEvent, s: ScreenPt, touch: boolean): void => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (gesture.kind !== "idle") return;
     e.preventDefault();
@@ -285,6 +418,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     if (tool === "pan") {
       gesture = { kind: "pan", id: e.pointerId, touch, last: s };
     } else if (tool === "pencil") {
+      const pen = o.getPen();
       gesture = {
         kind: "draw",
         id: e.pointerId,
@@ -293,7 +427,10 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
         t0Stamp: e.timeStamp,
         t0: Date.now(),
         last: s,
-        size: INK_PX / v.zoom,
+        size: pen.px / v.zoom,
+        color: pen.color,
+        style: pen.style,
+        opacity: pen.opacity,
       };
       gesture.pts.push(sample(e, e.timeStamp));
       paintWetNow();
@@ -305,6 +442,35 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       const hit = topmostHit(getScene().items, toWorld(s, v), ERASER_PX / v.zoom);
       o.onSelect(hit?.id ?? null);
     }
+  };
+
+  const onDown = (e: PointerEvent): void => {
+    if (!(e.target instanceof HTMLCanvasElement)) return;
+    logPalm(e);
+    const s = local(e);
+    const touch = e.pointerType === "touch";
+    if (e.pointerType === "pen") notePenDown();
+    if (touch) {
+      touches.set(e.pointerId, s);
+      capture(e);
+      if (touches.size >= 2) {
+        if (gesture.kind !== "idle" && gesture.touch) cancelGesture();
+        if (!pinch) startPinch();
+        return;
+      }
+      const decision = singleTouch(palmNow(), performance.now());
+      if (decision === "drop") {
+        e.preventDefault();
+        return;
+      }
+      if (decision === "pan") {
+        if (gesture.kind !== "idle") return;
+        e.preventDefault();
+        gesture = { kind: "pan", id: e.pointerId, touch: true, last: s };
+        return;
+      }
+    }
+    beginTool(e, s, touch);
   };
 
   const eraseTo = (w: WorldPt): void => {
@@ -331,18 +497,11 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
   };
 
   const onMove = (e: PointerEvent): void => {
+    if (e.pointerType === "pen" && e.buttons === 0) noteHover(true);
+    logPalm(e);
     if (touches.has(e.pointerId)) touches.set(e.pointerId, local(e));
+    if (pinch?.ids.includes(e.pointerId)) applyPinch();
     const g = gesture;
-    if (g.kind === "pinch") {
-      const a = touches.get(g.ids[0]);
-      const b = touches.get(g.ids[1]);
-      if (!a || !b) return;
-      const zoom = clampZoom((g.zoom0 * Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))) / g.dist0);
-      const mx = (a.x + b.x) / 2;
-      const my = (a.y + b.y) / 2;
-      setViewport({ x: g.anchor.x - mx / zoom, y: g.anchor.y - my / zoom, zoom });
-      return;
-    }
     if (g.kind === "idle" || g.id !== e.pointerId) return;
     const events = (e.getCoalescedEvents?.() ?? []).length ? e.getCoalescedEvents() : [e];
     if (g.kind === "draw") {
@@ -353,7 +512,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
         g.pts.push(sample(ce, g.t0Stamp));
       }
       const predicted = (e.getPredictedEvents?.() ?? []).map((pe) => sample(pe, g.t0Stamp));
-      paintWetNow(predicted);
+      requestWet(predicted);
     } else if (g.kind === "erase") {
       const v = getScene().viewport;
       for (const ce of events) eraseTo(toWorld(local(ce), v));
@@ -364,22 +523,26 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     }
   };
 
-  /** pointerup and pointercancel take this same path. */
+  /**
+   * pointerup and pointercancel share this path. iOS fires pointercancel when the system
+   * takes the gesture; that is a clean end, and the stroke in progress is committed.
+   */
   const onEnd = (e: PointerEvent): void => {
+    cancelWet();
+    logPalm(e);
     if (e.pointerType === "pen") {
       penDown = false;
-      lastPenUp = e.timeStamp;
+      lastPenUp = performance.now();
     }
-    if (touches.delete(e.pointerId) && gesture.kind === "pinch" && gesture.ids.includes(e.pointerId)) {
-      gesture = { kind: "idle" };
-      return;
-    }
+    touches.delete(e.pointerId);
+    if (pinch?.ids.includes(e.pointerId)) pinch = null;
     const g = gesture;
-    if (g.kind === "idle" || g.kind === "pinch" || g.id !== e.pointerId) return;
+    if (g.kind === "idle" || g.id !== e.pointerId) return;
     gesture = { kind: "idle" };
     if (g.kind === "draw") {
       const s = local(e);
       if (Math.hypot(s.x - g.last.x, s.y - g.last.y) >= DROP_PX) g.pts.push(sample(e, g.t0Stamp));
+      recordTrace(g, e.pointerType);
       commitStroke(g);
     } else if (g.kind === "erase") {
       if (!g.hits.size) return;
@@ -426,13 +589,64 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     if (change === "viewport" && gesture.kind === "draw") paintWetNow();
   });
 
+  let wheelTimer = 0;
+  const down = (e: PointerEvent): void => {
+    onDown(e);
+    syncInteracting();
+  };
+  const end = (e: PointerEvent): void => {
+    onEnd(e);
+    syncInteracting();
+  };
+  const wheel = (e: WheelEvent): void => {
+    onWheel(e);
+    wheeling = true;
+    syncInteracting();
+    window.clearTimeout(wheelTimer);
+    wheelTimer = window.setTimeout(() => {
+      wheeling = false;
+      syncInteracting();
+    }, WHEEL_IDLE_MS);
+  };
+
+  /**
+   * iPadOS Scribble, text selection and double-tap handling run on touch events, not pointer events.
+   * Left alone they treat quick Apple Pencil strokes as handwriting and swallow the next stroke.
+   * Pointer events still fire; only the browser's own gestures are cancelled, and only over the canvas
+   * so the zoom buttons still get their clicks.
+   */
+  const blockNativeTouch = (e: TouchEvent): void => {
+    if (e.target instanceof HTMLCanvasElement && e.cancelable) e.preventDefault();
+  };
+  const blockNativeGesture = (e: Event): void => e.preventDefault();
+  /** Hover is whatever the browser sends. Devices without it never fire these, and pen-down still cancels a palm stroke. */
+  const onOver = (e: PointerEvent): void => {
+    if (e.pointerType !== "pen") return;
+    logPalm(e);
+    noteHover(true);
+  };
+  const onLeave = (e: PointerEvent): void => {
+    if (e.pointerType !== "pen") return;
+    logPalm(e);
+    const next = e.relatedTarget;
+    if (next instanceof Node && host.contains(next)) return;
+    noteHover(false);
+  };
+
   const ro = new ResizeObserver(resize);
   ro.observe(host);
-  host.addEventListener("pointerdown", onDown);
+  host.addEventListener("touchstart", blockNativeTouch, { passive: false });
+  host.addEventListener("touchmove", blockNativeTouch, { passive: false });
+  host.addEventListener("touchend", blockNativeTouch, { passive: false });
+  host.addEventListener("gesturestart", blockNativeGesture);
+  host.addEventListener("dblclick", blockNativeGesture);
+  host.addEventListener("pointerdown", down);
   host.addEventListener("pointermove", onMove);
-  host.addEventListener("pointerup", onEnd);
-  host.addEventListener("pointercancel", onEnd);
-  host.addEventListener("wheel", onWheel, { passive: false });
+  host.addEventListener("pointerup", end);
+  host.addEventListener("pointercancel", end);
+  host.addEventListener("pointerover", onOver);
+  host.addEventListener("pointerout", onLeave);
+  host.addEventListener("wheel", wheel, { passive: false });
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   resize();
@@ -445,12 +659,22 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     dispose: () => {
       stopDoc();
       window.clearTimeout(settleTimer);
+      window.clearTimeout(wheelTimer);
+      cancelWet();
+      setInteracting(false);
       ro.disconnect();
-      host.removeEventListener("pointerdown", onDown);
+      host.removeEventListener("touchstart", blockNativeTouch);
+      host.removeEventListener("touchmove", blockNativeTouch);
+      host.removeEventListener("touchend", blockNativeTouch);
+      host.removeEventListener("gesturestart", blockNativeGesture);
+      host.removeEventListener("dblclick", blockNativeGesture);
+      host.removeEventListener("pointerdown", down);
       host.removeEventListener("pointermove", onMove);
-      host.removeEventListener("pointerup", onEnd);
-      host.removeEventListener("pointercancel", onEnd);
-      host.removeEventListener("wheel", onWheel);
+      host.removeEventListener("pointerup", end);
+      host.removeEventListener("pointercancel", end);
+      host.removeEventListener("pointerover", onOver);
+      host.removeEventListener("pointerout", onLeave);
+      host.removeEventListener("wheel", wheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     },

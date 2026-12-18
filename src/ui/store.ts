@@ -2,10 +2,12 @@ import { create } from "zustand";
 import type { SaveState } from "../canvas/autosave";
 import type { CanvasTool } from "../canvas/surface";
 import { PANEL_NONE, panelReducer, type PanelContext, type PanelEvent } from "./panel";
+import { DEFAULTS, KEYS, THEME_INK, encodeSetting, pushRecent, readSettings, type Settings, type Theme } from "./settings";
 
 export type Tool = CanvasTool;
+export type PopoverName = "colour" | "size" | "style";
 
-type UIState = {
+type UIState = Settings & {
   tool: Tool;
   setTool: (tool: Tool) => void;
   panel: PanelContext;
@@ -16,9 +18,35 @@ type UIState = {
   setMenuOpen: (open: boolean) => void;
   accountOpen: boolean;
   setAccountOpen: (open: boolean) => void;
+  popover: PopoverName | null;
+  /** Tapping the open popover's own trigger closes it. */
+  togglePopover: (name: PopoverName) => void;
+  closePopover: () => void;
+  canvasModal: boolean;
+  setCanvasModal: (open: boolean) => void;
+  set: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  /** Sets the pen colour and moves it to the front of the recent row. */
+  pickColor: (color: string) => void;
 };
 
+function stored(): Settings {
+  try {
+    return readSettings((k) => localStorage.getItem(k));
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+function persist<K extends keyof Settings>(key: K, value: Settings[K]): void {
+  try {
+    localStorage.setItem(KEYS[key], encodeSetting(key, value));
+  } catch {
+    // Private mode or quota: the setting still applies for this session.
+  }
+}
+
 export const useUI = create<UIState>((set) => ({
+  ...stored(),
   tool: "pencil",
   setTool: (tool) => set((s) => ({ tool, panel: tool === "select" ? s.panel : PANEL_NONE })),
   panel: PANEL_NONE,
@@ -29,4 +57,24 @@ export const useUI = create<UIState>((set) => ({
   setMenuOpen: (menuOpen) => set({ menuOpen }),
   accountOpen: false,
   setAccountOpen: (accountOpen) => set({ accountOpen, menuOpen: false }),
+  popover: null,
+  togglePopover: (name) => set((s) => ({ popover: s.popover === name ? null : name, canvasModal: false })),
+  closePopover: () => set({ popover: null }),
+  canvasModal: false,
+  setCanvasModal: (canvasModal) => set({ canvasModal, popover: null }),
+  set: (key, value) =>
+    set((s) => {
+      persist(key, value);
+      if (key !== "theme" || s.penColor !== THEME_INK[s.theme]) return { [key]: value } as Partial<Settings>;
+      const penColor = THEME_INK[value as Theme];
+      persist("penColor", penColor);
+      return { theme: value as Theme, penColor };
+    }),
+  pickColor: (color) =>
+    set((s) => {
+      const recent = pushRecent(s.recent, color);
+      persist("penColor", color);
+      persist("recent", recent);
+      return { penColor: color, recent };
+    }),
 }));

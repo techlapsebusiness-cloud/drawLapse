@@ -19,6 +19,17 @@ export function notifyDoc(change: DocChange): void {
   for (const listener of listeners) listener(change);
 }
 
+let interacting = false;
+
+/** True while a pointer gesture is on the canvas. Background work waits for it to end. */
+export function isInteracting(): boolean {
+  return interacting;
+}
+
+export function setInteracting(value: boolean): void {
+  interacting = value;
+}
+
 export function loadDoc(next: Scene): void {
   scene = next;
   notifyDoc("load");
