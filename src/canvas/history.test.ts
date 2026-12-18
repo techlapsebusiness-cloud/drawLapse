@@ -73,6 +73,30 @@ test("undo keeps the identical stroke objects; nothing is copied or re-derived",
   assert.equal(getScene().items[0], s);
 });
 
+test("one move entry restores every node in the gesture", () => {
+  reset();
+  const a = { type: "node" as const, id: "a", x: 80, y: 80, kind: "basic" as const, icon: null, title: "a", detail: "" };
+  const b = { type: "node" as const, id: "b", x: 160, y: 80, kind: "basic" as const, icon: null, title: "b", detail: "" };
+  commit({ kind: "add", item: a, index: 0 });
+  commit({ kind: "add", item: b, index: 1 });
+  commit({
+    kind: "move",
+    entries: [
+      { id: "a", fromX: 80, fromY: 80, toX: 96, toY: 80 },
+      { id: "b", fromX: 160, fromY: 80, toX: 176, toY: 80 },
+    ],
+  });
+  const moved = getScene().items.filter((item) => item.type === "node");
+  assert.equal(moved[0]?.type === "node" && moved[0].x, 96);
+  assert.equal(moved[1]?.type === "node" && moved[1].x, 176);
+  undo();
+  assert.equal(a.x, 80);
+  assert.equal(b.x, 160);
+  redo();
+  assert.equal(a.x, 96);
+  assert.equal(b.x, 176);
+});
+
 test("a new commit clears redo", () => {
   reset();
   commit({ kind: "add", item: stroke("a", 0), index: 0 });

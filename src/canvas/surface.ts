@@ -1,10 +1,12 @@
 import { clampZoom, panBy, screenPt, toWorld, zoomAt, type ScreenPt, type Viewport, type WorldPt } from "./coords";
 import { getScene, setInteracting, setViewport, subscribeDoc } from "./doc";
-import { ERASER_PX, hitsAlong, topmostHit } from "./eraser";
+import { ERASER_PX, hitsAlong } from "./eraser";
+import { pickSelectable } from "./hit";
 import { commit } from "./history";
 import { DROP_PX } from "./ink";
 import { discardsTouchGesture, singleTouch, type PalmView } from "./palm";
-import { applyView, clearCanvas, drawItem, paintPaper, paintRegion, paintWet, strokeBox, type Pen } from "./render";
+import { applyView, clearCanvas, drawGuides, drawItem, drawMarquee, paintPaper, paintRegion, paintWet, strokeBox, type Pen } from "./render";
+import { movedPast, nodesTouching, rectBetween, selectionAfterClick, selectionAfterMarquee, snapMove, type Guide, type Rect } from "./select";
 import { strokePt, type Item, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
 import { readAltitude } from "./tilt";
 
@@ -61,7 +63,20 @@ type Gesture =
       opacity: number;
     }
   | { kind: "erase"; id: number; touch: boolean; last: WorldPt; hits: Set<Item> }
-  | { kind: "pan"; id: number; touch: boolean; last: ScreenPt };
+  | { kind: "pan"; id: number; touch: boolean; last: ScreenPt }
+  | {
+      kind: "select";
+      id: number;
+      touch: boolean;
+      origin: ScreenPt;
+      world: WorldPt;
+      target: string | null;
+      targetKind: "node" | "stroke" | "empty";
+      moved: boolean;
+      dragging: boolean;
+      origins: { id: string; x: number; y: number }[] | null;
+      box: Rect | null;
+    };
 
 type Pinch = { ids: [number, number]; anchor: WorldPt; dist0: number; zoom0: number };
 
@@ -115,9 +130,15 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
   /** The input boundary: client px → screen px. World conversion happens right after, once. */
   const local = (e: { clientX: number; clientY: number }): ScreenPt => screenPt(e.clientX - rect.left, e.clientY - rect.top);
 
+  /** Node ids chosen with the select tool. Strokes still go through the properties panel. */
+  let nodeIds: string[] = [];
+  let moveGuides: Guide[] = [];
+  const nodeSet = (): ReadonlySet<string> => new Set(nodeIds);
+
   const selectedStroke = (): Stroke | null => {
     const id = o.getSelectedId();
-    return (id && (getScene().items.find((i) => i.id === id) as Stroke | undefined)) || null;
+    const item = id ? getScene().items.find((entry) => entry.id === id) : undefined;
+    return item?.type === "stroke" ? item : null;
   };
 
   const visibleItems = (): Item[] => {
@@ -134,7 +155,9 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       dpr,
       { minX: v.x, minY: v.y, maxX: v.x + cssW / v.zoom, maxY: v.y + cssH / v.zoom },
       selectedStroke(),
+      nodeSet(),
     );
+    if (moveGuides.length > 0) drawGuides(paperCtx, moveGuides, v, cssW, cssH);
     painted = v;
     window.clearTimeout(settleTimer);
   };
@@ -144,7 +167,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     if (!painted || x1 <= x0 || y1 <= y0) return;
     const k = painted.zoom * dpr;
     const region = { minX: painted.x + x0 / k, minY: painted.y + y0 / k, maxX: painted.x + x1 / k, maxY: painted.y + y1 / k };
-    paintRegion(paperCtx, visibleItems(), painted, dpr, region, selectedStroke());
+    paintRegion(paperCtx, visibleItems(), painted, dpr, region, selectedStroke(), nodeSet());
   };
 
   /**
@@ -204,11 +227,17 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
   const schedulePaper = (): void => queuePaper("full");
 
   const paintWetNow = (predicted: StrokePt[] = []): void => {
-    if (gesture.kind !== "draw") {
-      clearCanvas(wetCtx);
+    if (gesture.kind === "draw") {
+      paintWet(wetCtx, getScene().viewport, dpr, gesture.pts, predicted, gesture);
       return;
     }
-    paintWet(wetCtx, getScene().viewport, dpr, gesture.pts, predicted, gesture);
+    clearCanvas(wetCtx);
+    const marquee = gesture.kind === "select" ? gesture.box : null;
+    if (!marquee && moveGuides.length === 0) return;
+    const v = getScene().viewport;
+    applyView(wetCtx, v, dpr);
+    if (marquee) drawMarquee(wetCtx, marquee, v.zoom);
+    if (moveGuides.length > 0) drawGuides(wetCtx, moveGuides, v, cssW, cssH);
   };
 
   /** Coalesced pencil samples arrive faster than a frame. One wet paint per frame is enough. */
@@ -439,9 +468,86 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       gesture = { kind: "erase", id: e.pointerId, touch, last: w, hits: new Set() };
       eraseTo(w);
     } else {
-      const hit = topmostHit(getScene().items, toWorld(s, v), ERASER_PX / v.zoom);
-      o.onSelect(hit?.id ?? null);
+      const w = toWorld(s, v);
+      const hit = pickSelectable(getScene().items, w, ERASER_PX / v.zoom);
+      gesture = {
+        kind: "select",
+        id: e.pointerId,
+        touch,
+        origin: s,
+        world: w,
+        target: hit?.id ?? null,
+        targetKind: hit?.type === "node" || hit?.type === "stroke" ? hit.type : "empty",
+        moved: false,
+        dragging: false,
+        origins: null,
+        box: null,
+      };
     }
+  };
+
+  const restoreOrigins = (origins: { id: string; x: number; y: number }[]): void => {
+    for (const origin of origins) {
+      const item = getScene().items.find((entry) => entry.id === origin.id);
+      if (item?.type === "node") {
+        item.x = origin.x;
+        item.y = origin.y;
+      }
+    }
+  };
+
+  const dragSelection = (g: Extract<Gesture, { kind: "select" }>, s: ScreenPt): void => {
+    if (!g.origins) return;
+    const w = toWorld(s, getScene().viewport);
+    const rawDx = w.x - g.world.x;
+    const rawDy = w.y - g.world.y;
+    const proposed = g.origins.map((origin) => ({ x: origin.x + rawDx, y: origin.y + rawDy }));
+    const moving = new Set(g.origins.map((origin) => origin.id));
+    const still = getScene().items.flatMap((item) => (item.type === "node" && !moving.has(item.id) ? [{ x: item.x, y: item.y }] : []));
+    const snap = snapMove(proposed, still);
+    moveGuides = snap.guides;
+    g.origins.forEach((origin, i) => {
+      const item = getScene().items.find((entry) => entry.id === origin.id);
+      const at = proposed[i];
+      if (item?.type === "node" && at) {
+        item.x = at.x + snap.dx;
+        item.y = at.y + snap.dy;
+      }
+    });
+    schedulePaper();
+    paintWetNow();
+  };
+
+  const commitSelect = (g: Extract<Gesture, { kind: "select" }>, e: PointerEvent): void => {
+    const shift = e.shiftKey;
+    if (g.dragging && g.origins) {
+      const entries = g.origins.flatMap((origin) => {
+        const item = getScene().items.find((entry) => entry.id === origin.id);
+        if (item?.type !== "node" || (item.x === origin.x && item.y === origin.y)) return [];
+        return [{ id: origin.id, fromX: origin.x, fromY: origin.y, toX: item.x, toY: item.y }];
+      });
+      moveGuides = [];
+      if (entries.length > 0) commit({ kind: "move", entries });
+      else schedulePaper();
+      return;
+    }
+    if (g.targetKind === "empty" && g.moved) {
+      const box = rectBetween(g.world, toWorld(local(e), getScene().viewport));
+      nodeIds = selectionAfterMarquee(nodeIds, nodesTouching(getScene().items, box), shift);
+      o.onSelect(null);
+    } else if (!g.moved && g.targetKind === "node" && g.target) {
+      nodeIds = selectionAfterClick(nodeIds, g.target, shift);
+      o.onSelect(null);
+    } else if (!g.moved && g.targetKind === "stroke" && g.target) {
+      nodeIds = [];
+      o.onSelect(g.target);
+    } else if (!g.moved && !shift) {
+      nodeIds = [];
+      o.onSelect(null);
+    } else {
+      return;
+    }
+    schedulePaper();
   };
 
   const onDown = (e: PointerEvent): void => {
@@ -520,6 +626,27 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       const s = local(e);
       setViewport(panBy(getScene().viewport, s.x - g.last.x, s.y - g.last.y));
       g.last = s;
+    } else if (g.kind === "select") {
+      const s = local(e);
+      if (!g.moved && movedPast(s.x - g.origin.x, s.y - g.origin.y)) g.moved = true;
+      if (!g.moved) return;
+      if (g.targetKind === "empty") {
+        g.box = rectBetween(g.world, toWorld(s, getScene().viewport));
+        paintWetNow();
+        return;
+      }
+      if (g.targetKind !== "node" || !g.target) return;
+      if (!g.dragging) {
+        if (!nodeIds.includes(g.target)) nodeIds = e.shiftKey ? [...nodeIds, g.target] : [g.target];
+        const origins = nodeIds.flatMap((id) => {
+          const item = getScene().items.find((entry) => entry.id === id);
+          return item?.type === "node" ? [{ id, x: item.x, y: item.y }] : [];
+        });
+        const lead = origins.filter((origin) => origin.id === g.target);
+        g.origins = [...lead, ...origins.filter((origin) => origin.id !== g.target)];
+        g.dragging = true;
+      }
+      dragSelection(g, s);
     }
   };
 
@@ -551,6 +678,11 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       for (const item of g.hits) hidden.delete(item);
       commit({ kind: "remove", entries });
       o.onRemoved(entries.map((entry) => entry.item.id));
+    } else if (g.kind === "select") {
+      if (e.type === "pointercancel" && g.dragging && g.origins) restoreOrigins(g.origins);
+      else if (e.type !== "pointercancel") commitSelect(g, e);
+      moveGuides = [];
+      paintWetNow();
     }
   };
 
@@ -569,6 +701,20 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     t instanceof HTMLElement && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA");
 
   const onKeyDown = (e: KeyboardEvent): void => {
+    if (e.key === "Escape" && !typing(e.target)) {
+      if (gesture.kind === "select" && gesture.dragging && gesture.origins) {
+        restoreOrigins(gesture.origins);
+        gesture = { kind: "idle" };
+        moveGuides = [];
+        paintWetNow();
+        schedulePaper();
+      }
+      if (nodeIds.length > 0 || o.getSelectedId()) {
+        nodeIds = [];
+        o.onSelect(null);
+        schedulePaper();
+      }
+    }
     if (e.code !== "Space" || typing(e.target)) return;
     e.preventDefault();
     if (!spaceDown) {
@@ -586,7 +732,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
   const stopDoc = subscribeDoc((change) => {
     if (change === "viewport") queuePaper("view");
     else if (change !== "append") schedulePaper();
-    if (change === "viewport" && gesture.kind === "draw") paintWetNow();
+    if (change === "viewport" && (gesture.kind === "draw" || gesture.kind === "select")) paintWetNow();
   });
 
   let wheelTimer = 0;

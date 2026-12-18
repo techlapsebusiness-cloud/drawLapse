@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createCanvas } from "../canvas/persist";
-import { applyView, drawItem, replaceInkSwap } from "../canvas/render";
+import { applyView, drawItem, nodesById, replaceInkSwap } from "../canvas/render";
 import { contentBox } from "../canvas/export";
 import { deserializeScene, type Scene } from "../canvas/scene";
 import { THEME_INK, THEME_PAPER } from "../ui/settings";
@@ -78,7 +78,8 @@ export function Viewer() {
       const prev = replaceInkSwap(new Map([[THEME_INK.night, THEME_INK.paper]]));
       try {
         applyView(ctx, view.current, dpr);
-        for (const item of scene.items) drawItem(ctx, item);
+        const nodes = nodesById(scene.items);
+        for (const item of scene.items) drawItem(ctx, item, nodes);
       } finally {
         replaceInkSwap(prev);
       }

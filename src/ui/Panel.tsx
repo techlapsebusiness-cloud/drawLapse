@@ -8,7 +8,10 @@ import { useUI } from "./store";
 import styles from "./shell.module.css";
 
 function useItem(id: string): Stroke | undefined {
-  return useSyncExternalStore(subscribeDoc, () => getScene().items.find((item) => item.id === id));
+  return useSyncExternalStore(subscribeDoc, () => {
+    const item = getScene().items.find((entry) => entry.id === id);
+    return item?.type === "stroke" ? item : undefined;
+  });
 }
 
 function Properties({ itemId }: { itemId: string }) {

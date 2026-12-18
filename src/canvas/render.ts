@@ -1,6 +1,7 @@
+import { chipPalette, drawChip, type ChipPalette } from "./chip";
 import type { Viewport } from "./coords";
 import { solidOutline, strokeMarks, type Pt } from "./ink";
-import { strokePt, type Item, type Scene, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
+import { NODE_H, NODE_W, strokePt, type Item, type Node, type Scene, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
 
 export type Box = { minX: number; minY: number; maxX: number; maxY: number };
 
@@ -97,11 +98,57 @@ export function clearCanvas(ctx: CanvasRenderingContext2D): void {
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 }
 
-export function drawItem(ctx: CanvasRenderingContext2D, item: Item): void {
+/** Node ids in this list. Edges look their ends up here instead of storing a path. */
+export function nodesById(items: readonly Item[]): Map<string, Node> {
+  const nodes = new Map<string, Node>();
+  for (const item of items) if (item.type === "node") nodes.set(item.id, item);
+  return nodes;
+}
+
+export function drawItem(
+  ctx: CanvasRenderingContext2D,
+  item: Item,
+  nodes?: ReadonlyMap<string, Node>,
+  palette?: ChipPalette,
+): void {
   switch (item.type) {
     case "stroke":
       paint(ctx, geometry(item), item.color, item.opacity);
+      return;
+    case "node":
+      drawChip(ctx, item, palette ?? chipPalette());
+      return;
+    case "edge":
+      if (nodes) drawEdge(ctx, item, nodes);
   }
+}
+
+/** A straight world-space line between node centres. Routing arrives with connectors. */
+function drawEdge(ctx: CanvasRenderingContext2D, edge: { from: string; to: string }, nodes: ReadonlyMap<string, Node>): void {
+  const a = nodes.get(edge.from);
+  const b = nodes.get(edge.to);
+  if (!a || !b) return;
+  ctx.save();
+  ctx.strokeStyle = "#8a8478";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(a.x + NODE_W / 2, a.y + NODE_H / 2);
+  ctx.lineTo(b.x + NODE_W / 2, b.y + NODE_H / 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function itemBox(item: Item, nodes: ReadonlyMap<string, Node>): Box | null {
+  if (item.type === "stroke") return geometry(item).box;
+  if (item.type === "node") return { minX: item.x, minY: item.y, maxX: item.x + NODE_W, maxY: item.y + NODE_H };
+  const a = nodes.get(item.from);
+  const b = nodes.get(item.to);
+  if (!a || !b) return null;
+  const ax = a.x + NODE_W / 2;
+  const ay = a.y + NODE_H / 2;
+  const bx = b.x + NODE_W / 2;
+  const by = b.y + NODE_H / 2;
+  return { minX: Math.min(ax, bx), minY: Math.min(ay, by), maxX: Math.max(ax, bx), maxY: Math.max(ay, by) };
 }
 
 let inkSwap: ReadonlyMap<string, string> = new Map();
@@ -147,19 +194,83 @@ export type Pen = { color: string; px: number; style: StrokeStyle; opacity: numb
 
 const overlaps = (a: Box, b: Box): boolean => !(a.maxX < b.minX || a.minX > b.maxX || a.maxY < b.minY || a.minY > b.maxY);
 
-function drawItems(ctx: CanvasRenderingContext2D, items: readonly Item[], zoom: number, view: Box, selected: Stroke | null): void {
+const SELECT = "#6965db";
+const EMPTY_IDS: ReadonlySet<string> = new Set();
+
+function drawSelectRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, zoom: number): void {
+  const pad = 4 / zoom;
+  ctx.strokeRect(x - pad, y - pad, w + pad * 2, h + pad * 2);
+}
+
+function drawItems(
+  ctx: CanvasRenderingContext2D,
+  items: readonly Item[],
+  zoom: number,
+  view: Box,
+  selected: Stroke | null,
+  selectedNodes: ReadonlySet<string>,
+): void {
+  const nodes = nodesById(items);
+  const palette = chipPalette();
   for (const item of items) {
-    if (overlaps(geometry(item).box, view)) drawItem(ctx, item);
+    const box = itemBox(item, nodes);
+    if (box && overlaps(box, view)) drawItem(ctx, item, nodes, palette);
+  }
+  ctx.save();
+  ctx.strokeStyle = SELECT;
+  ctx.lineWidth = 1.5 / zoom;
+  ctx.setLineDash([4 / zoom, 3 / zoom]);
+  for (const item of items) {
+    if (item.type !== "node" || !selectedNodes.has(item.id)) continue;
+    const box = itemBox(item, nodes);
+    if (box && overlaps(box, view)) drawSelectRect(ctx, item.x, item.y, NODE_W, NODE_H, zoom);
   }
   if (selected) {
     const b = geometry(selected).box;
-    const pad = 4 / zoom;
-    ctx.strokeStyle = "#6965db";
-    ctx.lineWidth = 1.5 / zoom;
-    ctx.setLineDash([4 / zoom, 3 / zoom]);
-    ctx.strokeRect(b.minX - pad, b.minY - pad, b.maxX - b.minX + pad * 2, b.maxY - b.minY + pad * 2);
-    ctx.setLineDash([]);
+    drawSelectRect(ctx, b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY, zoom);
   }
+  ctx.restore();
+}
+
+const GUIDE = "#ff2bd6";
+
+/** Magenta lines through matched edges. `at` is a world coordinate; the view supplies the span. */
+export function drawGuides(
+  ctx: CanvasRenderingContext2D,
+  guides: readonly { axis: "x" | "y"; at: number }[],
+  v: Viewport,
+  cssW: number,
+  cssH: number,
+): void {
+  const x0 = v.x;
+  const y0 = v.y;
+  const x1 = v.x + cssW / v.zoom;
+  const y1 = v.y + cssH / v.zoom;
+  ctx.save();
+  ctx.strokeStyle = GUIDE;
+  ctx.lineWidth = 1 / v.zoom;
+  ctx.beginPath();
+  for (const guide of guides) {
+    if (guide.axis === "x") {
+      ctx.moveTo(guide.at, y0);
+      ctx.lineTo(guide.at, y1);
+    } else {
+      ctx.moveTo(x0, guide.at);
+      ctx.lineTo(x1, guide.at);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The drag rectangle while a marquee is in progress. World units, drawn on the wet layer. */
+export function drawMarquee(ctx: CanvasRenderingContext2D, box: Box, zoom: number): void {
+  ctx.save();
+  ctx.strokeStyle = SELECT;
+  ctx.lineWidth = 1 / zoom;
+  ctx.setLineDash([4 / zoom, 3 / zoom]);
+  ctx.strokeRect(box.minX, box.minY, box.maxX - box.minX, box.maxY - box.minY);
+  ctx.restore();
 }
 
 /** Full redraw of committed items. `view` is the visible world rect, for culling. */
@@ -169,10 +280,11 @@ export function paintPaper(
   dpr: number,
   view: Box,
   selected: Stroke | null,
+  selectedNodes: ReadonlySet<string> = EMPTY_IDS,
 ): void {
   clearCanvas(ctx);
   applyView(ctx, scene.viewport, dpr);
-  drawItems(ctx, scene.items, scene.viewport.zoom, view, selected);
+  drawItems(ctx, scene.items, scene.viewport.zoom, view, selected, selectedNodes);
 }
 
 /** Redraws only the world rect `region`, leaving every pixel outside it untouched. */
@@ -183,6 +295,7 @@ export function paintRegion(
   dpr: number,
   region: Box,
   selected: Stroke | null,
+  selectedNodes: ReadonlySet<string> = EMPTY_IDS,
 ): void {
   const w = region.maxX - region.minX;
   const h = region.maxY - region.minY;
@@ -193,7 +306,7 @@ export function paintRegion(
   ctx.rect(region.minX, region.minY, w, h);
   ctx.clip();
   ctx.clearRect(region.minX, region.minY, w, h);
-  drawItems(ctx, items, v.zoom, region, selected);
+  drawItems(ctx, items, v.zoom, region, selected, selectedNodes);
   ctx.restore();
 }
 

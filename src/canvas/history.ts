@@ -1,10 +1,11 @@
-import { insertItem, notifyDoc, removeItemAt, touchScene } from "./doc";
+import { getScene, insertItem, notifyDoc, removeItemAt, touchScene } from "./doc";
 import type { Item } from "./scene";
 
 /** Inverse-operation commands. One entry per gesture; never a scene snapshot. */
 export type Command =
   | { kind: "add"; item: Item; index: number }
-  | { kind: "remove"; entries: readonly { item: Item; index: number }[] };
+  | { kind: "remove"; entries: readonly { item: Item; index: number }[] }
+  | { kind: "move"; entries: readonly { id: string; fromX: number; fromY: number; toX: number; toY: number }[] };
 
 const undoStack: Command[] = [];
 const redoStack: Command[] = [];
@@ -19,9 +20,20 @@ export function subscribeHistory(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+function place(id: string, x: number, y: number): void {
+  const item = getScene().items.find((entry) => entry.id === id);
+  if (item?.type !== "node") return;
+  item.x = x;
+  item.y = y;
+}
+
 function apply(cmd: Command): void {
   if (cmd.kind === "add") {
     insertItem(cmd.item, cmd.index);
+    return;
+  }
+  if (cmd.kind === "move") {
+    for (const entry of cmd.entries) place(entry.id, entry.toX, entry.toY);
     return;
   }
   for (let i = cmd.entries.length - 1; i >= 0; i--) removeItemAt(cmd.entries[i]!.index);
@@ -30,6 +42,10 @@ function apply(cmd: Command): void {
 function revert(cmd: Command): void {
   if (cmd.kind === "add") {
     removeItemAt(cmd.index);
+    return;
+  }
+  if (cmd.kind === "move") {
+    for (const entry of cmd.entries) place(entry.id, entry.fromX, entry.fromY);
     return;
   }
   for (const entry of cmd.entries) insertItem(entry.item, entry.index);

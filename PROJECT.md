@@ -114,7 +114,7 @@ Share requires a signed-in owner. The scene is gzipped, then AES-GCM encrypted i
 
 ### Not in the canvas
 
-Shapes, arrows and connectors, text, sticky notes, frames and zones, architecture components, live motion, laser, replay and video export, find, command palette, ink-to-shape conversion, hand-drawn rendering, position smoothing on solid strokes. Real-time collaboration has never existed.
+Zones, simulation, auto-layout, obstacle-avoiding routing, text editing, sticky notes, frames, live motion, laser, replay and video export, find, command palette, ink-to-shape conversion, hand-drawn rendering, position smoothing on solid strokes. Nodes and edges can be stored; the tools that place and edit them are not built yet. Real-time collaboration has never existed.
 
 ---
 
@@ -162,7 +162,7 @@ React 18, TypeScript, Vite 8, Zustand (UI state only), oxlint. Tests use `node:t
 The canvas is plain TypeScript in `src/canvas/`, with React only for the shell in `src/ui/`.
 
 - **Coordinates:** screen (CSS px, pointer events only), device (dpr px, inside a paint only), world (everything stored). Conversion happens once at the input boundary (`toWorld`), and a paint sets one transform (`applyView`).
-- **Scene:** `{ version: 1, items, viewport }`. `items` is a union with one member today, `stroke`. A stroke stores world points with pressure `p`, time `t` (ms since `t0`) and tilt `alt` per sample, plus `t0` and `t1`, kept for replay.
+- **Scene:** `{ version: 1, name, createdAt, updatedAt, items, viewport }`. `items` is `stroke | node | edge`. A stroke stores world points with pressure `p`, time `t` (ms since `t0`) and tilt `alt` per sample, plus `t0` and `t1`, kept for replay. A node stores a world top-left, a kind, an icon key or null, a title and a detail, at a fixed 192×30. It draws as a square chip with no fill: a 1px `--line-2` border, a 6px kind swatch at `x+10`, a 13px icon at `x+24` when one is set, an 11px title and a 9px mono detail. No icon starts the title at `x+24`. No detail centres the title. An edge stores two node ids, a style (`sync`, `async`, `data`) and a label — never a path. Version stays 1; a file from before nodes existed still loads. Select clicks a node, shift-click toggles it, a drag on empty canvas marquees, and Esc clears. Dragging a node moves the whole selection in world space: the dragged node's top-left snaps to the 8px grid, and any edge within 6px of another node's left, centre, or right — or the same vertically — snaps there instead and draws a magenta guide through that edge. One undo entry covers the gesture. Placement and editing are not built yet.
 - **Layers:** two canvases. **Paper** holds committed strokes; **wet** holds the stroke being drawn (`desynchronized: true`). On pen-up the stroke is committed, drawn onto paper, then wet is cleared — in that order.
 - **Paint:** stroke outlines are built once per stroke in world units and cached. Pans move the paper's pixels and draw only the newly exposed edges; zooms show a resampled frame and redraw crisp 150ms after the view settles. 2,000 strokes pan at 60fps on integrated graphics.
 
@@ -184,6 +184,7 @@ Dependencies: `react`, `react-dom`, `zustand`, `firebase`. `perfect-freehand` an
 | `src/canvas/surface.ts` | Pointer, wheel and key input; gestures; palm rejection |
 | `src/canvas/palm.ts` | Pen-exclusive decisions: draw, pan, drop, never from contact size |
 | `src/canvas/eraser.ts` | Whole-stroke hit testing |
+| `src/canvas/hit.ts` | Node hit testing in world space. A screen point is converted once with `toWorld` |
 | `src/canvas/history.ts` | Command stack |
 | `src/canvas/doc.ts`, `persist.ts`, `autosave.ts` | Live scene, IndexedDB, debounced save |
 | `src/ui/` | Shell: `TopBar`, `Rail`, `Panel` (+ `panel.ts` state machine), `CanvasView`, account and auth |

@@ -117,6 +117,30 @@ test("a scene saved before names existed loads with a date name", () => {
   assert.equal(scene.updatedAt, scene.createdAt);
 });
 
+test("a node and an edge round-trip at version 1, and a bad kind is refused", () => {
+  const at = 1734259200000;
+  const scene: Scene = {
+    version: 1,
+    name: "Order platform",
+    createdAt: at,
+    updatedAt: at,
+    items: [
+      { type: "node", id: "n1", x: 80, y: 120, kind: "compute", icon: "server", title: "API", detail: "go · 6 pods" },
+      { type: "node", id: "n2", x: 400, y: 260, kind: "basic", icon: null, title: "Plain box", detail: "" },
+      { type: "edge", id: "e1", from: "n1", to: "n2", style: "sync", label: "https" },
+    ],
+    viewport: { x: 0, y: 0, zoom: 1 },
+  };
+  const json = serializeScene(scene);
+  assert.equal(JSON.parse(json).version, 1);
+  assert.equal(serializeScene(deserializeScene(json)), json);
+  assert.deepEqual(deserializeScene(json), scene);
+  const bad = json.replace('"kind":"compute"', '"kind":"widget"');
+  assert.throws(() => deserializeScene(bad));
+  const old = '{"version":1,"items":[{"type":"stroke","id":"o","pts":[[1,2,0.5,0,1.5]],"color":"#fff","size":2,"t0":0,"t1":0}],"viewport":{"x":0,"y":0,"zoom":1}}';
+  assert.equal(deserializeScene(old).items[0]?.type, "stroke");
+});
+
 test("a blank rename reverts to the date, and the export name is a slug plus the date", () => {
   const at = Date.UTC(2026, 11, 18, 12);
   const d = new Date(at);

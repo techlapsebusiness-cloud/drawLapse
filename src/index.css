@@ -9,6 +9,13 @@
   --hover: #2e2c28;
   --pressed: #3a3833;
   --accent: #6965db;
+  --c-basic: #8a8478;
+  --c-client: #7d9a6a;
+  --c-edge: #c4a15a;
+  --c-compute: #6e8caf;
+  --c-data: #8b7cb8;
+  --c-cache: #c47a64;
+  --c-msg: #5fa8a0;
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   color-scheme: dark;

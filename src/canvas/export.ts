@@ -1,7 +1,7 @@
 import { PATTERN_DOT_R, PATTERN_MAX_ALPHA, patternColor, patternSpacing, type BgPattern } from "./background";
 import { peakWidth, solidOutline, strokeMarks } from "./ink";
-import { applyView, drawItem, replaceInkSwap, type Box } from "./render";
-import type { Item, Scene, Stroke } from "./scene";
+import { applyView, drawItem, nodesById, replaceInkSwap, type Box } from "./render";
+import { NODE_H, NODE_W, type Item, type Scene, type Stroke } from "./scene";
 import { THEME_INK, THEME_PAPER, type Theme } from "../ui/settings";
 
 /** Padding around the ink, in world units. A 3× export multiplies it to 96px. */
@@ -61,6 +61,11 @@ function strokeBounds(stroke: Stroke): Box {
 export function contentBox(items: readonly Item[], pad = EXPORT_PAD): Box | null {
   const box = empty();
   for (const item of items) {
+    if (item.type === "node") {
+      grow(box, item.x, item.y);
+      grow(box, item.x + NODE_W, item.y + NODE_H);
+      continue;
+    }
     if (item.type !== "stroke") continue;
     const b = strokeBounds(item);
     if (!Number.isFinite(b.minX)) continue;
@@ -122,7 +127,8 @@ export function renderBounds(scene: Scene, look: ExportLook): HTMLCanvasElement 
   try {
     applyView(ctx, { x: box.minX, y: box.minY, zoom: 1 }, size.width / worldW);
     if (!look.transparent) paintPattern(ctx, box, look);
-    for (const item of scene.items) drawItem(ctx, item);
+    const nodes = nodesById(scene.items);
+    for (const item of scene.items) drawItem(ctx, item, nodes);
   } finally {
     replaceInkSwap(prev);
   }

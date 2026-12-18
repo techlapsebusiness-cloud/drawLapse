@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "drawlapse",
     "public": "dist",
     "cleanUrls": true,
     "trailingSlash": false,

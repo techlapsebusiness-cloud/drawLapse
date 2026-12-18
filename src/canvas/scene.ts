@@ -26,8 +26,44 @@ export interface Stroke {
   t1: number;
 }
 
-/** The union has one member today, by design. New item kinds join it without a migration. */
-export type Item = Stroke;
+/** Fixed chip size, in world units. Importance is position, not size. */
+export const NODE_W = 192;
+export const NODE_H = 30;
+
+export const KINDS = ["basic", "client", "edge", "compute", "data", "cache", "msg"] as const;
+export type Kind = (typeof KINDS)[number];
+
+export const EDGE_STYLES = ["sync", "async", "data"] as const;
+export type EdgeStyle = (typeof EDGE_STYLES)[number];
+
+/** A diagram chip. `x` and `y` are the top-left in world space. */
+export interface Node {
+  type: "node";
+  id: string;
+  x: number;
+  y: number;
+  kind: Kind;
+  /** Key into the icon registry. Null draws no icon. */
+  icon: string | null;
+  title: string;
+  /** Runtime facts only. An empty string draws no detail line. */
+  detail: string;
+}
+
+/**
+ * A connector. `from` and `to` are node ids, never coordinates, so a move cannot leave a stale path.
+ */
+export interface Edge {
+  type: "edge";
+  id: string;
+  from: string;
+  to: string;
+  style: EdgeStyle;
+  label: string;
+}
+
+/** New item kinds join the union without a version bump. A file from before they existed simply has none. */
+export type Item = Stroke | Node | Edge;
 
 export interface Scene {
   version: typeof SCENE_VERSION;
@@ -97,6 +133,26 @@ function writeItem(item: Item): unknown {
         t0: item.t0,
         t1: item.t1,
       };
+    case "node":
+      return {
+        type: item.type,
+        id: item.id,
+        x: item.x,
+        y: item.y,
+        kind: item.kind,
+        icon: item.icon,
+        title: item.title,
+        detail: item.detail,
+      };
+    case "edge":
+      return {
+        type: item.type,
+        id: item.id,
+        from: item.from,
+        to: item.to,
+        style: item.style,
+        label: item.label,
+      };
   }
 }
 
@@ -142,8 +198,43 @@ export class SceneVersionError extends Error {
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
+function readString(v: unknown, label: string): string {
+  if (typeof v !== "string") throw new Error(`Malformed ${label}`);
+  return v;
+}
+
+function readNode(o: Record<string, unknown>): Node {
+  if (!isNum(o.x) || !isNum(o.y)) throw new Error("Malformed node");
+  if (!KINDS.includes(o.kind as Kind)) throw new Error(`Unknown node kind ${String(o.kind)}`);
+  if (o.icon !== null && typeof o.icon !== "string") throw new Error("Malformed node icon");
+  return {
+    type: "node",
+    id: readString(o.id, "node id"),
+    x: o.x,
+    y: o.y,
+    kind: o.kind as Kind,
+    icon: o.icon,
+    title: readString(o.title, "node title"),
+    detail: readString(o.detail, "node detail"),
+  };
+}
+
+function readEdge(o: Record<string, unknown>): Edge {
+  if (!EDGE_STYLES.includes(o.style as EdgeStyle)) throw new Error(`Unknown edge style ${String(o.style)}`);
+  return {
+    type: "edge",
+    id: readString(o.id, "edge id"),
+    from: readString(o.from, "edge from"),
+    to: readString(o.to, "edge to"),
+    style: o.style as EdgeStyle,
+    label: readString(o.label, "edge label"),
+  };
+}
+
 function readItem(raw: unknown): Item {
   const o = raw as Record<string, unknown>;
+  if (o?.type === "node") return readNode(o);
+  if (o?.type === "edge") return readEdge(o);
   if (o?.type !== "stroke") throw new Error(`Unknown item type ${String(o?.type)}`);
   if (typeof o.id !== "string" || typeof o.color !== "string" || !isNum(o.size) || !isNum(o.t0) || !isNum(o.t1)) {
     throw new Error("Malformed stroke");
