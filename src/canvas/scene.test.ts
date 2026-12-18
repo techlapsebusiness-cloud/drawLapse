@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deserializeScene, emptyScene, SceneVersionError, serializeScene, strokePt, warmEncoding, type Scene } from "./scene.ts";
+import { commitName, defaultCanvasName, deserializeScene, emptyScene, exportBasename, SceneVersionError, serializeScene, strokePt, warmEncoding, type Scene } from "./scene.ts";
 
 function sample(): Scene {
   return {
     version: 1,
+    name: "Order platform",
+    createdAt: 1734259200000,
+    updatedAt: 1734259200000,
     items: [
       {
         type: "stroke",
@@ -35,7 +38,11 @@ test("re-serializing a loaded scene gives identical bytes", () => {
 });
 
 test("every saved scene carries version 1, including an empty one", () => {
-  assert.equal(JSON.parse(serializeScene(emptyScene())).version, 1);
+  const at = Date.UTC(2026, 11, 18, 12);
+  const empty = emptyScene(at);
+  assert.equal(JSON.parse(serializeScene(empty)).version, 1);
+  assert.equal(empty.name, defaultCanvasName(at));
+  assert.match(empty.name, /^Canvas \d{1,2} [A-Z][a-z]{2}$/);
   assert.match(serializeScene(sample()), /^\{"version":1,/);
 });
 
@@ -49,6 +56,9 @@ test("cached item encoding gives the same bytes as encoding the whole scene at o
   const scene = sample();
   const plain = JSON.stringify({
     version: 1,
+    name: scene.name,
+    createdAt: scene.createdAt,
+    updatedAt: scene.updatedAt,
     items: scene.items.map((s) => ({
       type: s.type,
       id: s.id,
@@ -65,7 +75,11 @@ test("cached item encoding gives the same bytes as encoding the whole scene at o
   assert.equal(serializeScene(scene), plain);
   scene.viewport = { x: 1, y: 2, zoom: 3 };
   assert.match(serializeScene(scene), /"viewport":\{"x":1,"y":2,"zoom":3\}\}$/);
-  assert.equal(serializeScene(emptyScene()), '{"version":1,"items":[],"viewport":{"x":0,"y":0,"zoom":1}}');
+  const fixed = emptyScene(Date.UTC(2026, 11, 18, 12));
+  assert.equal(
+    serializeScene(fixed),
+    `{"version":1,"name":${JSON.stringify(fixed.name)},"createdAt":${fixed.createdAt},"updatedAt":${fixed.updatedAt},"items":[],"viewport":{"x":0,"y":0,"zoom":1}}`,
+  );
 });
 
 test("warmEncoding stops when out of time and resumes where it left off", () => {
@@ -94,4 +108,23 @@ test("an unknown style or an out-of-range opacity is refused", () => {
   assert.throws(() => deserializeScene(bad('"style":"wavy"')));
   assert.throws(() => deserializeScene(bad('"opacity":0')));
   assert.throws(() => deserializeScene(bad('"opacity":1.5')));
+});
+
+test("a scene saved before names existed loads with a date name", () => {
+  const old = '{"version":1,"items":[],"viewport":{"x":0,"y":0,"zoom":1}}';
+  const scene = deserializeScene(old);
+  assert.equal(scene.name, defaultCanvasName(scene.createdAt));
+  assert.equal(scene.updatedAt, scene.createdAt);
+});
+
+test("a blank rename reverts to the date, and the export name is a slug plus the date", () => {
+  const at = Date.UTC(2026, 11, 18, 12);
+  const d = new Date(at);
+  const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  const date = `${d.getDate()}-${months[d.getMonth()]}`;
+  assert.equal(commitName("  Order platform  ", at), "Order platform");
+  assert.equal(commitName("   ", at), defaultCanvasName(at));
+  assert.equal(commitName("x".repeat(90), at).length, 80);
+  assert.equal(exportBasename("Order platform", at), `order-platform-${date}`);
+  assert.equal(exportBasename(defaultCanvasName(at), at), defaultCanvasName(at).toLowerCase().replace(/ /g, "-"));
 });

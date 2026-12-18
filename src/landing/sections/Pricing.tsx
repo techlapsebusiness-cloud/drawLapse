@@ -74,7 +74,7 @@ export function Pricing() {
               <li>Everything in Free</li>
               <li>Video replay: 1080p and 1080×1080, up to 8s</li>
               <li>No watermark</li>
-              <li>Google account carries the subscription. Drawings stay on your device.</li>
+              <li>Google account carries the subscription. Drawings stay on your device. A shared link is encrypted.</li>
             </ul>
             <CanvasCta className="btn btnPrimary">Open the canvas</CanvasCta>
           </article>

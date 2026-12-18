@@ -23,7 +23,7 @@ const REASONS = [
   },
   {
     title: "Autosave on this machine",
-    body: "Work lands in IndexedDB. Save and open JSON. No cloud sync, no share link. Drawings stay on your device.",
+    body: "Work lands in IndexedDB. A shared link uploads an encrypted copy that we cannot read — the key lives in the link, not on our servers.",
   },
 ] as const;
 

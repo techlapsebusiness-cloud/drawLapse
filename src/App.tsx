@@ -2,7 +2,8 @@ import { useEffect } from "react";
 import { createAutosave } from "./canvas/autosave";
 import { getScene, isInteracting, loadDoc, subscribeDoc } from "./canvas/doc";
 import { redo, undo } from "./canvas/history";
-import { loadScene, saveScene } from "./canvas/persist";
+import { ensureCanvas, saveCanvas, saveThumb, setOpenCanvas } from "./canvas/persist";
+import { renderBounds } from "./canvas/export";
 import { emptyScene, SceneVersionError, STROKE_STYLES, warmEncoding } from "./canvas/scene";
 import { AccountSheet } from "./ui/AccountSheet";
 import { CanvasModal } from "./ui/CanvasModal";
@@ -54,8 +55,44 @@ export default function App() {
     const ui = useUI.getState();
     let blocked = false;
     let disposed = false;
+    let canvasId = "";
+    let thumbToken = 0;
+    const queueThumb = (): void => {
+      const token = ++thumbToken;
+      const id = canvasId;
+      window.setTimeout(() => {
+        if (disposed || token !== thumbToken || !id) return;
+        whenIdle(() => {
+          if (disposed || token !== thumbToken) return;
+          try {
+            const ui = useUI.getState();
+            const canvas = renderBounds(getScene(), {
+              maxDim: 400,
+              theme: ui.theme,
+              pattern: ui.bgPattern,
+              gap: ui.bgGap,
+              contrast: ui.bgContrast,
+            });
+            if (!canvas) return;
+            const store = (blob: Blob | null): void => {
+              if (blob) void saveThumb(id, blob);
+            };
+            canvas.toBlob((blob) => {
+              if (blob) store(blob);
+              else canvas.toBlob(store, "image/png");
+            }, "image/webp", 0.8);
+          } catch {
+            /* the picture follows the save; it must not fail it */
+          }
+        });
+      }, 50);
+    };
     const autosave = createAutosave({
-      save: () => saveScene(getScene()),
+      save: async () => {
+        if (!canvasId) return;
+        await saveCanvas(canvasId, getScene());
+        queueThumb();
+      },
       onState: (state) => useUI.getState().setSaveState(state),
       setTimer: (fn, ms) => window.setTimeout(fn, ms),
       clearTimer: (handle) => window.clearTimeout(handle as number),
@@ -74,8 +111,15 @@ export default function App() {
         useUI.getState().dispatchPanel({ type: "clear" });
       }
     });
-    loadScene()
-      .then((scene) => loadDoc(scene ?? emptyScene()))
+    const preferred = location.pathname.match(/^\/canvas\/([A-Za-z0-9]+)$/)?.[1] ?? null;
+    ensureCanvas(preferred)
+      .then(({ id, scene }) => {
+        if (disposed) return;
+        canvasId = id;
+        setOpenCanvas(id);
+        if (location.pathname !== `/canvas/${id}`) history.replaceState(null, "", `/canvas/${id}`);
+        loadDoc(scene);
+      })
       .catch((err: unknown) => {
         blocked = err instanceof SceneVersionError;
         ui.setSaveState(blocked ? "blocked" : "error");

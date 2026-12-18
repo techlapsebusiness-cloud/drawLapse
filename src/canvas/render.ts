@@ -106,6 +106,13 @@ export function drawItem(ctx: CanvasRenderingContext2D, item: Item): void {
 
 let inkSwap: ReadonlyMap<string, string> = new Map();
 
+/** Swaps the theme ink for one paint and returns the previous map. */
+export function replaceInkSwap(swap: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
+  const prev = inkSwap;
+  inkSwap = swap;
+  return prev;
+}
+
 /**
  * Each theme's default ink is drawn as the other theme's while that theme is showing, so a
  * page drawn in Night stays legible on Paper. Only display changes; saved colours do not.

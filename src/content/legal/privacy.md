@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
 slug: privacy
-description: We store your name, email, and subscription status. Drawings stay on your device. We never see your card details.
+description: We store your name, email, and subscription status. Drawings stay on your device. A shared link is an encrypted file we cannot read. We never see your card details.
 updated: 6 October 2026
 summary: We store your name, email and whether your subscription is active. We do not store your drawings — those live in your browser and in files you save yourself. We never see your card details.
 ---

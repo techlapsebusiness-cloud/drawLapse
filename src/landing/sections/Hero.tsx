@@ -20,7 +20,7 @@ const BENEFITS = [
   },
   {
     title: "On this device",
-    body: "Your drawings stay on your device. The Google account carries the subscription, not the file.",
+    body: "Your drawings stay on your device. A shared link uploads an encrypted copy that we cannot read — the key lives in the link itself, not on our servers.",
   },
 ] as const;
 
@@ -40,7 +40,7 @@ export function Hero() {
             Learn
           </a>
         </div>
-        <p className="trust">Your drawings stay on your device. Free plan, no card.</p>
+        <p className="trust">Your drawings stay on your device. A shared link uploads an encrypted copy that we cannot read.</p>
       </div>
       <div className="wrap">
         <div className="stageGlow">

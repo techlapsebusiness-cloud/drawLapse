@@ -2,7 +2,7 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { config } from "./config.js";
-import { mountRoutes } from "./routes.js";
+import { purgeShares } from "./purgeShares.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -27,6 +27,17 @@ app.use((req, res, next) => {
 });
 
 mountRoutes(app);
+
+const purge = () => {
+  purgeShares().then(
+    (removed) => {
+      if (removed > 0) console.log(`purged ${removed} share blob${removed === 1 ? "" : "s"}`);
+    },
+    (err) => console.error("share purge skipped", err instanceof Error ? err.message : err),
+  );
+};
+setInterval(purge, 60 * 60 * 1000);
+setTimeout(purge, 15_000);
 
 app.use((err, _req, res, _next) => {
   if (err?.message === "Origin not allowed") {

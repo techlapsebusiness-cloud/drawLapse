@@ -19,8 +19,12 @@ function rewriteAppRoutes(req: { url?: string }): void {
     req.url = `/landing.html${query}`;
     return;
   }
-  if (pathname === "/canvas" || pathname === "/canvas/") {
+  if (pathname === "/canvas" || pathname === "/canvas/" || /^\/canvas\/[A-Za-z0-9]+$/.test(pathname) || pathname === "/canvases" || pathname === "/canvases/") {
     req.url = `/index.html${query}`;
+    return;
+  }
+  if (/^\/s\/[A-Za-z0-9_-]+$/.test(pathname)) {
+    req.url = `/share.html${query}`;
     return;
   }
   if (
@@ -66,6 +70,7 @@ export default defineConfig({
       input: {
         app: resolve(root, "index.html"),
         landing: resolve(root, "landing.html"),
+        share: resolve(root, "share.html"),
         ...learnInput(),
         ...pagesInput(),
       },

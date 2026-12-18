@@ -84,6 +84,17 @@ export function radii(pts: readonly StrokePt[], size: number, taperEnd = true): 
   return tapered(pts, baseRadii(pts, size), size, taperEnd);
 }
 
+/**
+ * Peak diameter after pressure, speed and tilt, before taper.
+ * A single sample is never thinner than the outline's dot floor.
+ */
+export function peakWidth(pts: readonly StrokePt[], size: number): number {
+  if (pts.length === 0 || !(size > 0)) return 0;
+  let peak = pts.length === 1 ? size * 0.2 : 0;
+  for (const r of baseRadii(pts, size)) if (r > peak) peak = r;
+  return peak * 2;
+}
+
 /** One mark of a pattern: `on` is the length of the dash's centreline (0 is a dot), `off` the advance after it. */
 export type PatternStep = { on: number; off: number };
 

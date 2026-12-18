@@ -1,4 +1,4 @@
-import { insertItem, notifyDoc, removeItemAt } from "./doc";
+import { insertItem, notifyDoc, removeItemAt, touchScene } from "./doc";
 import type { Item } from "./scene";
 
 /** Inverse-operation commands. One entry per gesture; never a scene snapshot. */
@@ -43,6 +43,7 @@ export function commit(cmd: Command): void {
   apply(cmd);
   undoStack.push(cmd);
   redoStack.length = 0;
+  touchScene();
   notifyDoc(cmd.kind === "add" ? "append" : "items");
   emit();
 }
@@ -52,6 +53,7 @@ export function undo(): boolean {
   if (!cmd) return false;
   revert(cmd);
   redoStack.push(cmd);
+  touchScene();
   notifyDoc("items");
   emit();
   return true;
@@ -62,6 +64,7 @@ export function redo(): boolean {
   if (!cmd) return false;
   apply(cmd);
   undoStack.push(cmd);
+  touchScene();
   notifyDoc("items");
   emit();
   return true;

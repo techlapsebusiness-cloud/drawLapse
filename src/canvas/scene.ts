@@ -31,12 +31,52 @@ export type Item = Stroke;
 
 export interface Scene {
   version: typeof SCENE_VERSION;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
   items: Item[];
   viewport: Viewport;
 }
 
-export function emptyScene(): Scene {
-  return { version: SCENE_VERSION, items: [], viewport: { x: 0, y: 0, zoom: 1 } };
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/** `Canvas 18 Dec`. The date is local, which is the date the person sees. */
+export function defaultCanvasName(at: number): string {
+  const d = new Date(at);
+  return `Canvas ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+export const NAME_MAX = 80;
+
+/** Trimmed, capped at 80 characters. An empty result is the date name for `createdAt`. */
+export function commitName(raw: string, createdAt: number): string {
+  const trimmed = raw.trim().slice(0, NAME_MAX);
+  return trimmed.length > 0 ? trimmed : defaultCanvasName(createdAt);
+}
+
+/** `order-platform-18-dec` — the name, slugified, with the created date when it is not already there. */
+export function exportBasename(name: string, createdAt: number): string {
+  const d = new Date(createdAt);
+  const date = `${d.getDate()}-${MONTHS[d.getMonth()]!.toLowerCase()}`;
+  const slug = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const base = slug.length > 0 ? slug : "canvas";
+  return base.endsWith(`-${date}`) ? base : `${base}-${date}`;
+}
+
+export function emptyScene(now = Date.now()): Scene {
+  return {
+    version: SCENE_VERSION,
+    name: defaultCanvasName(now),
+    createdAt: now,
+    updatedAt: now,
+    items: [],
+    viewport: { x: 0, y: 0, zoom: 1 },
+  };
 }
 
 export function strokePt(x: number, y: number, p: number, t: number, alt: number): StrokePt {
@@ -88,7 +128,8 @@ export function warmEncoding(items: readonly Item[], hasTime: () => boolean): bo
 /** Fixed key order, so the same scene always serialises to the same bytes. */
 export function serializeScene(scene: Scene): string {
   const viewport = JSON.stringify({ x: scene.viewport.x, y: scene.viewport.y, zoom: scene.viewport.zoom });
-  return `{"version":${JSON.stringify(scene.version)},"items":[${scene.items.map(encodeItem).join(",")}],"viewport":${viewport}}`;
+  const head = `{"version":${JSON.stringify(scene.version)},"name":${JSON.stringify(scene.name)},"createdAt":${JSON.stringify(scene.createdAt)},"updatedAt":${JSON.stringify(scene.updatedAt)}`;
+  return `${head},"items":[${scene.items.map(encodeItem).join(",")}],"viewport":${viewport}}`;
 }
 
 export class SceneVersionError extends Error {
@@ -126,5 +167,15 @@ export function deserializeScene(json: string): Scene {
   const v = raw.viewport as Record<string, unknown> | undefined;
   if (!v || !isNum(v.x) || !isNum(v.y) || !isNum(v.zoom)) throw new Error("Malformed viewport");
   if (!Array.isArray(raw.items)) throw new Error("Malformed items");
-  return { version: SCENE_VERSION, items: raw.items.map(readItem), viewport: { x: v.x, y: v.y, zoom: v.zoom } };
+  const createdAt = isNum(raw.createdAt) ? raw.createdAt : Date.now();
+  const updatedAt = isNum(raw.updatedAt) ? raw.updatedAt : createdAt;
+  const name = typeof raw.name === "string" ? commitName(raw.name, createdAt) : defaultCanvasName(createdAt);
+  return {
+    version: SCENE_VERSION,
+    name,
+    createdAt,
+    updatedAt,
+    items: raw.items.map(readItem),
+    viewport: { x: v.x, y: v.y, zoom: v.zoom },
+  };
 }

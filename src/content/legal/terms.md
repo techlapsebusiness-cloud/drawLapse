@@ -1,9 +1,9 @@
 ---
 title: Terms & Conditions
 slug: terms
-description: Sign in with Google to use drawLapse. Your drawings stay on your device. Pro is ₹299 per month inclusive of GST.
+description: Sign in with Google to use drawLapse. Your drawings stay on your device. A shared link uploads an encrypted copy; the key stays in the link. Pro is ₹299 per month inclusive of GST.
 updated: 6 October 2026
-summary: Access requires a Google account. Your drawings stay on your device. Free has no card. Pro is ₹299 per month inclusive of GST, billed through Razorpay.
+summary: Access requires a Google account. Your drawings stay on your device. A shared link is encrypted, and the key is not stored by us. Free has no card. Pro is ₹299 per month inclusive of GST, billed through Razorpay.
 ---
 
 **Last updated:** 6 October 2026

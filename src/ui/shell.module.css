@@ -505,3 +505,100 @@
   justify-content: flex-start;
   gap: 16px;
 }
+
+.nameBtn {
+  margin: 0 8px 0 4px;
+  max-width: min(240px, 36vw);
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 500 14px/1 var(--font-sans);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: text;
+}
+
+.nameInput {
+  margin: 0 8px 0 4px;
+  width: min(240px, 36vw);
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 14px/1 var(--font-sans);
+  user-select: text;
+}
+
+.sheet {
+  width: min(440px, calc(100vw - 24px));
+}
+
+.choiceRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.exportLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.exportKey {
+  width: 96px;
+  flex: 0 0 auto;
+  color: var(--muted);
+  font: 500 11px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.choice {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--ink);
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+}
+
+.choice[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.field {
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 14px/1 var(--font-sans);
+  user-select: text;
+}
+
+.linkBox {
+  word-break: break-all;
+  font: 400 12px/1.4 var(--font-mono);
+  color: var(--muted);
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.errorText {
+  margin: 0;
+  color: #e5866b;
+  font-size: 13px;
+}

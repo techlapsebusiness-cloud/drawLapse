@@ -6,6 +6,18 @@
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [
       {
+        "source": "/s/**",
+        "destination": "/share.html"
+      },
+      {
+        "source": "/canvases",
+        "destination": "/canvas.html"
+      },
+      {
+        "source": "/canvases/**",
+        "destination": "/canvas.html"
+      },
+      {
         "source": "/canvas",
         "destination": "/canvas.html"
       },
@@ -54,5 +66,11 @@
         ]
       }
     ]
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "storage": {
+    "rules": "storage.rules"
   }
 }

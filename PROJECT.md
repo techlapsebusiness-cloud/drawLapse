@@ -16,9 +16,9 @@ The marketing site, the Google sign-in, and the Razorpay subscription were **not
 | **Studio / publisher** | Techlapse |
 | **HTML title** | drawLapse |
 | **Stage** | Pre-release. No launch numbers, customers, or social proof. |
-| **Canvas URL** | `/canvas` (production requires Google sign-in; `vite dev` skips it) |
-| **IndexedDB** | database `drawlapse-canvas`, store `scenes`, key `current` |
-| **Document name** | `Untitled` (fixed; there is one document) |
+| **Canvas URL** | `/canvas` (production requires Google sign-in; `vite dev` skips it). `/canvases` is the gallery. `/s/:id` is a read-only shared canvas. |
+| **IndexedDB** | database `drawlapse-canvas`, stores `scenes` (one record per canvas id), `thumbs` (webp blobs), `meta` (`active`). A legacy record at key `current` is moved onto its own id on open. |
+| **Document name** | Date by default, `Canvas 18 Dec`. Click the title to rename. Empty reverts to the date. Max 80 characters. |
 
 ---
 
@@ -84,7 +84,7 @@ Autosave to IndexedDB 800ms after the last change. The top bar shows the state a
 
 Three surfaces: **top bar**, **rail**, **panel**.
 
-- **Top bar:** menu (Account) · `Untitled` · save caption · Undo · Redo · Snap │ Export · Share · Play.
+- **Top bar:** menu (Canvases, Account) · canvas name · save caption · Undo · Redo │ Export · Share · Play.
 - **Rail:** Select · Pan · Pencil · Eraser ─ colour · size · style ─ canvas.
 - **Panel:** Properties of the selected stroke (type, colour, width, style, opacity, point count, time to draw). Hidden when nothing is selected. There is no permanent pencil panel: pen options live in the rail.
 
@@ -102,11 +102,19 @@ Three surfaces: **top bar**, **rail**, **panel**.
 
 **Remembered** in `localStorage`: `ic-pen-style`, `ic-pen-size`, `ic-pen-color`, `ic-pen-opacity`, `ic-pen-recent`, `ic-canvas-pattern`, `ic-canvas-gap`, `ic-canvas-contrast`, `ic-canvas-snap`, `ic-finger-draws`, `ic-theme`. A value that is not one of the choices falls back to its default. `penSeen` is not among them.
 
-Snap (top bar and the canvas dialog's "on"), Export, Share and Play are visible but disabled, each with a tooltip saying it is coming. They do nothing yet.
+Snap lives in the canvas dialog only. The top-bar snap control is gone. Play is visible but disabled, with a tooltip saying it is coming. Export and Share are live.
+
+### Naming, gallery, export, share
+
+A scene stores `name`, `createdAt` and `updatedAt`. Scenes saved before those fields existed load with a date name. The gallery at `/canvases` lists canvases newest first, with a thumbnail made after the save has settled (idle, separate from the save). A missing thumbnail shows the name on the background pattern. `+ New` asks for a name, background and theme; those last two become the remembered defaults. Cards can rename, duplicate, export, share and delete. Delete asks once more in the menu.
+
+Export opens a sheet from the Export button. It frames the ink of every stroke, expanded by half the peak width, plus 32px. That padding is 96px at 3×. There is no viewport or page-size choice, and an empty canvas disables Export and Share. PNG is 1×, 2× or 3×. SVG is rebuilt from the scene: a solid stroke is a filled path, a dot is a circle, a dash is a path with round caps. PDF is one page of those same paths at 1×. JSON is the serializer and re-imports. The file uses the canvas theme — background, pattern and ink — with no theme control in the sheet. PNG and SVG can be transparent, which drops the fill and the pattern. Scale and background rows are hidden for the formats they do not apply to. The filename is the slug of the name plus the created date.
+
+Share requires a signed-in owner. The scene is gzipped, then AES-GCM encrypted in the browser. Storage receives the IV and ciphertext under a random id. Firestore stores the owner, name, expiry and `revoked`. The link is `/s/:id#k=<key>`. The fragment is not sent to the server. Expiry is 24 hours, 7 days, 30 days or never, default 7 days. Revoke, from the gallery's Links list, sets `revoked`. The API server deletes expired and revoked blobs hourly. `/s/:id` is its own page: it decrypts, pans and zooms, and can write a copy into the visitor's IndexedDB. It does not load the editor. A missing key or a failed decrypt says the link is incomplete or corrupted. A revoked link says it has been turned off.
 
 ### Not in the canvas
 
-Shapes, arrows and connectors, text, sticky notes, frames and zones, architecture components, live motion, laser, replay and video export, page export, find, command palette, multiple documents, JSON files, ink-to-shape conversion, hand-drawn rendering, position smoothing. Collaboration, cloud sync, and share links have never existed.
+Shapes, arrows and connectors, text, sticky notes, frames and zones, architecture components, live motion, laser, replay and video export, find, command palette, ink-to-shape conversion, hand-drawn rendering, position smoothing on solid strokes. Real-time collaboration has never existed.
 
 ---
 
@@ -165,7 +173,10 @@ Dependencies: `react`, `react-dom`, `zustand`, `firebase`. `perfect-freehand` an
 | Path | Holds |
 | --- | --- |
 | `src/canvas/coords.ts` | Spaces, `toWorld`/`toScreen`, anchored zoom, zoom clamp |
-| `src/canvas/scene.ts` | Scene types, `serializeScene`/`deserializeScene`, version check |
+| `src/canvas/scene.ts` | Scene types, name and timestamps, `serializeScene`/`deserializeScene`, version check |
+| `src/canvas/export.ts` | Content bounds, PNG canvas, SVG and PDF |
+| `src/canvas/persist.ts` | IndexedDB library, thumbnails, legacy migration |
+| `src/share/` | Seal, upload, and the read-only viewer |
 | `src/canvas/ink.ts` | `PEN`, width model, dash runs, outline geometry |
 | `src/canvas/background.ts` | Background pattern as a world-anchored CSS tile |
 | `src/canvas/tilt.ts` | Tilt ↔ altitude conversion, dual read path |

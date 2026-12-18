@@ -36,8 +36,8 @@ export function GetPro() {
         <Reveal className="licenceCard" id="license">
           <h3>Get Pro. Drawings stay on your device.</h3>
           <p>
-            Sign in with Google to open the canvas. The account carries the subscription. Checkout
-            never sends card details to drawLapse.
+            Sign in with Google to carry the subscription. A shared link uploads an encrypted copy that we cannot read.
+            Checkout never sends card details to drawLapse.
           </p>
           <div className="ctas">
             {checkout ? (

@@ -1,0 +1,10 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /shares/{id} {
+      allow read: if true;
+      allow create: if request.auth != null && request.resource.size < 20 * 1024 * 1024;
+      allow update, delete: if false;
+    }
+  }
+}

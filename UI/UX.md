@@ -29,7 +29,7 @@ The canvas has exactly three chrome surfaces: **top bar**, **rail**, **panel**. 
 
 ```
 ┌──────────────────────────── top bar ────────────────────────────┐
-│ ☰  Untitled  Saved  ↶ ↷ ⊞                   │ Export Share ▶ Play │
+│ ☰  Canvas name  Saved  ↶ ↷                    │ Export Share ▶ Play │
 ├──────┬──────────────────────────────────────────┬────────────────┤
 │ rail │                                          │ panel          │
 │  ↖   │                                          │ (Properties,   │
@@ -68,11 +68,11 @@ Below 600px the top bar also drops the text labels on Export, Share, and Play, k
 
 ## Top bar
 
-Left to right: **menu** (opens a small menu with Account) · document name `Untitled` · **save caption** · Undo · Redo · Snap · spacer · separator · Export · Share · Play.
+Left to right: **menu** (Canvases, Account) · canvas name · **save caption** · Undo · Redo · spacer · separator · Export · Share · Play.
 
 - The save caption is IBM Plex Mono 11px in the muted color, with `role="status"`. It reads `Saved`, `Saving…`, `Unsaved`, `Save failed`, or `Not saving: newer file`; the last two turn orange-red (`#e5866b`). It is the only save feedback. There are no toasts.
 - Undo and Redo are disabled when their stacks are empty.
-- Snap, Export, Share, and Play are visible but disabled (`aria-disabled="true"`, muted, 55% opacity). Their tooltips say what is coming. **They are never hidden.**
+- Play is visible but disabled (`aria-disabled="true"`, muted, 55% opacity). Its tooltip says what is coming. Export and Share open sheets. The snap control is only in canvas settings.
 
 ## Rail
 

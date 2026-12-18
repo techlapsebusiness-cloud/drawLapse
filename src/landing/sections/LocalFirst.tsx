@@ -7,21 +7,21 @@ export function LocalFirst() {
         <p className="kicker">On this device</p>
         <h2>Your drawings stay on your device.</h2>
         <p>
-          Sign in with Google to open the canvas. Your drawings never leave your device — the account
-          exists only to carry your subscription across devices.
+          Sign in with Google to open the canvas. A shared link uploads an encrypted copy that we cannot read — the key
+          lives in the link itself, not on our servers.
         </p>
         <p>
-          Work lands in IndexedDB. Save and open JSON canvas files. There is no cloud sync and no
-          share link. We never see your card details.
+          Work lands in IndexedDB. Export JSON to keep a backup. The account carries your subscription and the links you
+          can turn off. We never see your card details.
         </p>
         <Reveal className="grid motion">
           <article className="card">
             <strong>What we store</strong>
-            <span>Name and email. Subscription status and period end.</span>
+            <span>Name and email. Subscription status. For a shared link, an encrypted file and its name and expiry — not the key.</span>
           </article>
           <article className="card">
             <strong>What we never store</strong>
-            <span>Your drawings. Your card details.</span>
+            <span>A drawing we can read. Your card details. The key in a share link.</span>
           </article>
           <article className="card">
             <strong>If you stop paying</strong>

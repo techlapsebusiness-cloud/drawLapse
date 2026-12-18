@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import { initFirebase } from "./firebase";
 import { AuthGate } from "./ui/AuthGate";
+import { Gallery } from "./ui/Gallery";
 import "./index.css";
 
 initFirebase();
@@ -20,10 +21,10 @@ if (!root) {
   throw new Error("root element missing");
 }
 
+const gallery = location.pathname === "/canvases" || location.pathname === "/canvases/";
+
 createRoot(root).render(
   <StrictMode>
-    <AuthGate>
-      <App />
-    </AuthGate>
+    <AuthGate>{gallery ? <Gallery /> : <App />}</AuthGate>
   </StrictMode>,
 );

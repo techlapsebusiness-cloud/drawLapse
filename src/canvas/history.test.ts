@@ -23,7 +23,8 @@ function reset(): void {
   clearHistory();
 }
 
-const snap = (): string => serializeScene(getScene());
+/** Drawing identity. `updatedAt` moves on every undo, so it is not part of the restored scene. */
+const snap = (): string => serializeScene(getScene()).replace(/"updatedAt":\d+,/, "");
 
 test("undoing twenty strokes restores every earlier scene exactly, in order", () => {
   reset();

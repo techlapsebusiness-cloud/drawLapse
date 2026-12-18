@@ -1,5 +1,5 @@
 import type { Viewport } from "./coords";
-import { emptyScene, type Item, type Scene } from "./scene";
+import { commitName, emptyScene, type Item, type Scene } from "./scene";
 
 export type DocChange = "items" | "append" | "viewport" | "load";
 
@@ -33,6 +33,17 @@ export function setInteracting(value: boolean): void {
 export function loadDoc(next: Scene): void {
   scene = next;
   notifyDoc("load");
+}
+
+/** A rename or a stroke. Viewport pans do not count as a modification. */
+export function touchScene(now = Date.now()): void {
+  scene.updatedAt = now;
+}
+
+export function renameScene(name: string): void {
+  scene.name = commitName(name, scene.createdAt);
+  touchScene();
+  notifyDoc("items");
 }
 
 export function setViewport(viewport: Viewport): void {
