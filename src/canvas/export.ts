@@ -1,6 +1,7 @@
 import { PATTERN_DOT_R, PATTERN_MAX_ALPHA, patternColor, patternSpacing, type BgPattern } from "./background";
 import { peakWidth, solidOutline, strokeMarks } from "./ink";
 import { applyView, drawItem, nodesById, replaceInkSwap, type Box } from "./render";
+import { routeNodes } from "./route";
 import { NODE_H, NODE_W, type Item, type Scene, type Stroke } from "./scene";
 import { THEME_INK, THEME_PAPER, type Theme } from "../ui/settings";
 
@@ -60,10 +61,17 @@ function strokeBounds(stroke: Stroke): Box {
 /** The drawing's bounds plus padding. Null when there is nothing to frame. */
 export function contentBox(items: readonly Item[], pad = EXPORT_PAD): Box | null {
   const box = empty();
+  const nodes = nodesById(items);
   for (const item of items) {
     if (item.type === "node") {
       grow(box, item.x, item.y);
       grow(box, item.x + NODE_W, item.y + NODE_H);
+      continue;
+    }
+    if (item.type === "edge") {
+      const a = nodes.get(item.from);
+      const b = nodes.get(item.to);
+      if (a && b) for (const point of routeNodes(a, b, item.fromSide, item.toSide)) grow(box, point.x, point.y);
       continue;
     }
     if (item.type !== "stroke") continue;

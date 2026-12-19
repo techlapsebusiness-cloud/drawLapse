@@ -5,6 +5,9 @@ import { THEME_INK } from "./settings";
 import { setInkSwap } from "../canvas/render";
 import { bindCanvas, type CanvasHandle } from "../canvas/surface";
 import { Icon } from "./Icon";
+import { DiagramBar } from "./DiagramBar";
+import { NodeEditor } from "./NodeEditor";
+import { QuickAdd } from "./QuickAdd";
 import { useUI } from "./store";
 import styles from "./shell.module.css";
 
@@ -39,7 +42,9 @@ export function CanvasView() {
         return { color: s.penColor, px: s.penSize, style: s.penStyle, opacity: s.penOpacity };
       },
       getFingerDraws: () => useUI.getState().fingerDraws === "on",
-      onSelect: (id) => useUI.getState().dispatchPanel(id ? { type: "select", itemId: id } : { type: "clear" }),
+      getArmed: () => useUI.getState().armed,
+      clearArmed: () => useUI.getState().arm(null),
+      onSelect: (id) => useUI.getState().dispatchPanel(id ? { type: "select", itemId: id } : { type: "stroke" }),
       onRemoved: (itemIds) => useUI.getState().dispatchPanel({ type: "removed", itemIds }),
     });
     handleRef.current = handle;
@@ -82,9 +87,12 @@ export function CanvasView() {
   }, []);
 
   return (
-    <div ref={hostRef} className={styles.canvas} data-tool={tool} data-canvas="">
+    <div ref={hostRef} className={styles.canvas} data-tool={tool} data-canvas="" tabIndex={-1}>
       <canvas ref={paperRef} data-layer="paper" />
       <canvas ref={wetRef} data-layer="wet" />
+      <DiagramBar />
+      <NodeEditor />
+      <QuickAdd host={hostRef} onPlace={(id) => handleRef.current?.placeQuickAdd(id)} onCancel={() => handleRef.current?.cancelQuickAdd()} />
       <div className={styles.zoom}>
         <button type="button" className={styles.btn} aria-label="Zoom out" onClick={() => handleRef.current?.zoomStep(-1)}>
           <Icon name="zoomOut" />

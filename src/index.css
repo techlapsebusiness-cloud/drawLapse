@@ -16,6 +16,9 @@
   --c-data: #8b7cb8;
   --c-cache: #c47a64;
   --c-msg: #5fa8a0;
+  --wire: #a39e93;
+  --wire-2: #7d7870;
+  --connect: #3dcc6e;
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   color-scheme: dark;
@@ -32,6 +35,9 @@
   --hover: #efece6;
   --pressed: #e6e2da;
   --accent: #5753c9;
+  --wire: #5e5a54;
+  --wire-2: #8a8478;
+  --connect: #1f9a4a;
   color-scheme: light;
 }
 

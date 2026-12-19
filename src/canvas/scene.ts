@@ -1,4 +1,5 @@
 import { worldPt, type Viewport, type WorldPt } from "./coords";
+import type { Side } from "./route";
 
 export const SCENE_VERSION = 1;
 
@@ -58,6 +59,9 @@ export interface Edge {
   id: string;
   from: string;
   to: string;
+  /** Null re-picks the side from the nodes' positions. A set side stays pinned. */
+  fromSide: Side | null;
+  toSide: Side | null;
   style: EdgeStyle;
   label: string;
 }
@@ -150,13 +154,18 @@ function writeItem(item: Item): unknown {
         id: item.id,
         from: item.from,
         to: item.to,
+        fromSide: item.fromSide,
+        toSide: item.toSide,
         style: item.style,
         label: item.label,
       };
   }
 }
 
-/** Items are immutable once committed, so each is encoded once and reused by every later save. */
+/**
+ * Strokes are immutable once committed, so each is encoded once and reused.
+ * A node is mutated in place by a move or a text edit, and that drops its cached bytes.
+ */
 const itemJson = new WeakMap<Item, string>();
 
 function encodeItem(item: Item): string {
@@ -166,6 +175,11 @@ function encodeItem(item: Item): string {
     itemJson.set(item, json);
   }
   return json;
+}
+
+/** Call after a node is moved or its text changes, so the next save writes the new values. */
+export function forgetEncoding(item: Item): void {
+  itemJson.delete(item);
 }
 
 /**
@@ -219,6 +233,14 @@ function readNode(o: Record<string, unknown>): Node {
   };
 }
 
+const SIDES = ["left", "right", "top", "bottom"] as const;
+
+function readSide(v: unknown, label: string): Side | null {
+  if (v === undefined || v === null) return null;
+  if (SIDES.includes(v as Side)) return v as Side;
+  throw new Error(`Unknown ${label} ${String(v)}`);
+}
+
 function readEdge(o: Record<string, unknown>): Edge {
   if (!EDGE_STYLES.includes(o.style as EdgeStyle)) throw new Error(`Unknown edge style ${String(o.style)}`);
   return {
@@ -226,6 +248,8 @@ function readEdge(o: Record<string, unknown>): Edge {
     id: readString(o.id, "edge id"),
     from: readString(o.from, "edge from"),
     to: readString(o.to, "edge to"),
+    fromSide: readSide(o.fromSide, "edge fromSide"),
+    toSide: readSide(o.toSide, "edge toSide"),
     style: o.style as EdgeStyle,
     label: readString(o.label, "edge label"),
   };

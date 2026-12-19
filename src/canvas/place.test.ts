@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { chipsFor } from "./catalog.ts";
+import { getScene, loadDoc } from "./doc.ts";
+import { editorSession, revertEditor } from "./editor.ts";
+import { clearHistory, undo } from "./history.ts";
+import { placeChip } from "./place.ts";
+import { emptyScene } from "./scene.ts";
+
+test("a Basic shape opens the title, and any other kind opens the detail", () => {
+  loadDoc(emptyScene());
+  clearHistory();
+  const plain = chipsFor("basic")[0]!;
+  const placed = placeChip(plain, 200, 120);
+  assert.equal(placed.kind, "basic");
+  assert.equal(placed.title, "Plain box");
+  const plainSession = editorSession();
+  assert.equal(plainSession?.kind, "node");
+  assert.equal(plainSession?.kind === "node" && plainSession.field, "title");
+  revertEditor();
+  const compute = chipsFor("compute").find((chip) => chip.title === "Server");
+  assert.ok(compute);
+  const server = placeChip(compute!, 400, 200);
+  assert.equal(server.kind, "compute");
+  const serverSession = editorSession();
+  assert.equal(serverSession?.kind === "node" && serverSession.field, "detail");
+  assert.equal(serverSession?.kind === "node" && serverSession.title, "Server");
+  revertEditor();
+  undo();
+  undo();
+  assert.equal(getScene().items.length, 0);
+});

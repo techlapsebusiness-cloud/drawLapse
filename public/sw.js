@@ -1,11 +1,17 @@
-const CACHE = "drawlapse-v1";
+const CACHE = "drawlapse-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
+      await self.clients.claim();
+    })(),
+  );
 });
 
 self.addEventListener("fetch", (event) => {
@@ -15,7 +21,7 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       const cache = await caches.open(CACHE);
       try {
-        const fresh = await fetch(req);
+        const fresh = await fetch(req, req.mode === "navigate" ? { cache: "no-store" } : undefined);
         if (fresh.ok && (req.url.startsWith(self.location.origin) || req.mode === "navigate")) {
           cache.put(req, fresh.clone());
         }

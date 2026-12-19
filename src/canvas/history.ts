@@ -1,11 +1,15 @@
 import { getScene, insertItem, notifyDoc, removeItemAt, touchScene } from "./doc";
-import type { Item } from "./scene";
+import { forgetEncoding } from "./scene";
+import type { EdgeStyle, Item } from "./scene";
 
 /** Inverse-operation commands. One entry per gesture; never a scene snapshot. */
 export type Command =
-  | { kind: "add"; item: Item; index: number }
+  | { kind: "add"; entries: readonly { item: Item; index: number }[] }
   | { kind: "remove"; entries: readonly { item: Item; index: number }[] }
-  | { kind: "move"; entries: readonly { id: string; fromX: number; fromY: number; toX: number; toY: number }[] };
+  | { kind: "move"; entries: readonly { id: string; fromX: number; fromY: number; toX: number; toY: number }[] }
+  | { kind: "text"; id: string; fromTitle: string; fromDetail: string; toTitle: string; toDetail: string }
+  | { kind: "label"; id: string; from: string; to: string }
+  | { kind: "style"; id: string; from: EdgeStyle; to: EdgeStyle };
 
 const undoStack: Command[] = [];
 const redoStack: Command[] = [];
@@ -25,11 +29,47 @@ function place(id: string, x: number, y: number): void {
   if (item?.type !== "node") return;
   item.x = x;
   item.y = y;
+  forgetEncoding(item);
+}
+
+function writeText(id: string, title: string, detail: string): void {
+  const item = getScene().items.find((entry) => entry.id === id);
+  if (item?.type !== "node") return;
+  item.title = title;
+  item.detail = detail;
+  forgetEncoding(item);
+}
+
+function writeLabel(id: string, label: string): void {
+  const item = getScene().items.find((entry) => entry.id === id);
+  if (item?.type !== "edge") return;
+  item.label = label;
+  forgetEncoding(item);
+}
+
+function writeStyle(id: string, style: EdgeStyle): void {
+  const item = getScene().items.find((entry) => entry.id === id);
+  if (item?.type !== "edge") return;
+  item.style = style;
+  forgetEncoding(item);
 }
 
 function apply(cmd: Command): void {
+  if (cmd.kind === "text") {
+    writeText(cmd.id, cmd.toTitle, cmd.toDetail);
+    return;
+  }
+  if (cmd.kind === "label") {
+    writeLabel(cmd.id, cmd.to);
+    return;
+  }
+  if (cmd.kind === "style") {
+    writeStyle(cmd.id, cmd.to);
+    return;
+  }
   if (cmd.kind === "add") {
-    insertItem(cmd.item, cmd.index);
+    const entries = [...cmd.entries].sort((a, b) => a.index - b.index);
+    for (const entry of entries) insertItem(entry.item, entry.index);
     return;
   }
   if (cmd.kind === "move") {
@@ -40,8 +80,21 @@ function apply(cmd: Command): void {
 }
 
 function revert(cmd: Command): void {
+  if (cmd.kind === "text") {
+    writeText(cmd.id, cmd.fromTitle, cmd.fromDetail);
+    return;
+  }
+  if (cmd.kind === "label") {
+    writeLabel(cmd.id, cmd.from);
+    return;
+  }
+  if (cmd.kind === "style") {
+    writeStyle(cmd.id, cmd.from);
+    return;
+  }
   if (cmd.kind === "add") {
-    removeItemAt(cmd.index);
+    const entries = [...cmd.entries].sort((a, b) => b.index - a.index);
+    for (const entry of entries) removeItemAt(entry.index);
     return;
   }
   if (cmd.kind === "move") {
@@ -60,7 +113,8 @@ export function commit(cmd: Command): void {
   undoStack.push(cmd);
   redoStack.length = 0;
   touchScene();
-  notifyDoc(cmd.kind === "add" ? "append" : "items");
+  const stroke = cmd.kind === "add" && cmd.entries.length === 1 && cmd.entries[0]?.item.type === "stroke";
+  notifyDoc(stroke ? "append" : "items");
   emit();
 }
 

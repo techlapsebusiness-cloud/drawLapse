@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import type { SaveState } from "../canvas/autosave";
+import { cancelConnect } from "../canvas/connectMode";
 import type { CanvasTool } from "../canvas/surface";
+import type { Placeable } from "../canvas/catalog";
 import { PANEL_NONE, panelReducer, type PanelContext, type PanelEvent } from "./panel";
 import { DEFAULTS, KEYS, THEME_INK, encodeSetting, pushRecent, readSettings, type Settings, type Theme } from "./settings";
 
@@ -12,6 +14,9 @@ type UIState = Settings & {
   setTool: (tool: Tool) => void;
   panel: PanelContext;
   dispatchPanel: (event: PanelEvent) => void;
+  /** A chip chosen by a tap, waiting for a tap on the canvas. */
+  armed: Placeable | null;
+  arm: (chip: Placeable | null) => void;
   saveState: SaveState;
   setSaveState: (saveState: SaveState) => void;
   menuOpen: boolean;
@@ -48,9 +53,18 @@ function persist<K extends keyof Settings>(key: K, value: Settings[K]): void {
 export const useUI = create<UIState>((set) => ({
   ...stored(),
   tool: "pencil",
-  setTool: (tool) => set((s) => ({ tool, panel: tool === "select" ? s.panel : PANEL_NONE })),
+  setTool: (tool) =>
+    set((s) => {
+      if (tool !== s.tool) cancelConnect();
+      return {
+        tool,
+        panel: tool !== "select" && s.panel.kind === "properties" ? PANEL_NONE : s.panel,
+      };
+    }),
   panel: PANEL_NONE,
   dispatchPanel: (event) => set((s) => ({ panel: panelReducer(s.panel, event) })),
+  armed: null,
+  arm: (armed) => set({ armed }),
   saveState: "saved",
   setSaveState: (saveState) => set({ saveState }),
   menuOpen: false,

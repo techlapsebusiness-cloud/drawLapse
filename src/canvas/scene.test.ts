@@ -127,7 +127,7 @@ test("a node and an edge round-trip at version 1, and a bad kind is refused", ()
     items: [
       { type: "node", id: "n1", x: 80, y: 120, kind: "compute", icon: "server", title: "API", detail: "go · 6 pods" },
       { type: "node", id: "n2", x: 400, y: 260, kind: "basic", icon: null, title: "Plain box", detail: "" },
-      { type: "edge", id: "e1", from: "n1", to: "n2", style: "sync", label: "https" },
+      { type: "edge", id: "e1", from: "n1", to: "n2", fromSide: null, toSide: null, style: "sync", label: "https" },
     ],
     viewport: { x: 0, y: 0, zoom: 1 },
   };
@@ -135,6 +135,10 @@ test("a node and an edge round-trip at version 1, and a bad kind is refused", ()
   assert.equal(JSON.parse(json).version, 1);
   assert.equal(serializeScene(deserializeScene(json)), json);
   assert.deepEqual(deserializeScene(json), scene);
+  const legacy = json.replace(',"fromSide":null,"toSide":null', "");
+  const loaded = deserializeScene(legacy).items.find((item) => item.type === "edge");
+  assert.equal(loaded?.type === "edge" && loaded.fromSide, null);
+  assert.equal(loaded?.type === "edge" && loaded.toSide, null);
   const bad = json.replace('"kind":"compute"', '"kind":"widget"');
   assert.throws(() => deserializeScene(bad));
   const old = '{"version":1,"items":[{"type":"stroke","id":"o","pts":[[1,2,0.5,0,1.5]],"color":"#fff","size":2,"t0":0,"t1":0}],"viewport":{"x":0,"y":0,"zoom":1}}';

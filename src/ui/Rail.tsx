@@ -1,9 +1,13 @@
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
+import { KIND_LABEL, KIND_ORDER, chipCount } from "../canvas/catalog";
+import { armConnect, cancelConnect, connectPhase, startConnect, subscribeConnect } from "../canvas/connectMode";
+import { diagramSelection } from "../canvas/diagramSel";
 import { Icon } from "./Icon";
 import { STYLE_LABEL, STYLE_PREVIEW_PX, THEME_INK } from "./settings";
 import { RAIL_GROUPS } from "./shellConfig";
 import { StrokePreview } from "./StrokePreview";
 import { useUI, type PopoverName } from "./store";
+import { useMaxWidth } from "./useNarrow";
 import styles from "./shell.module.css";
 
 /** Inside a rail cell; fits the 38 and 46 px cells with the border. */
@@ -36,6 +40,9 @@ export function Rail() {
   const style = useUI((s) => s.penStyle);
   const ink = THEME_INK[useUI((s) => s.theme)];
   const modal = useUI((s) => s.canvasModal);
+  const library = useUI((s) => (s.panel.kind === "library" ? s.panel.group : null));
+  const narrow = useMaxWidth(599);
+  const linking = useSyncExternalStore(subscribeConnect, connectPhase);
   return (
     <nav className={styles.rail} aria-label="Tools">
       {RAIL_GROUPS.flat().map((item) => (
@@ -51,6 +58,61 @@ export function Rail() {
           <Icon name={item.icon} />
         </button>
       ))}
+      <span className={styles.railSep} />
+      {narrow ? (
+        <button
+          type="button"
+          className={styles.cell}
+          aria-label="Components"
+          title="Components"
+          aria-pressed={library !== null}
+          onClick={() => useUI.getState().dispatchPanel({ type: "library", group: library ?? "basic" })}
+        >
+          <Icon name="component" />
+        </button>
+      ) : (
+        KIND_ORDER.map((kind) => {
+          const count = chipCount(kind);
+          const active = library === kind;
+          return (
+            <button
+              key={kind}
+              type="button"
+              className={`${styles.cell} ${styles.kindCell}`}
+              aria-label={`${KIND_LABEL[kind]}, ${count}`}
+              title={`${KIND_LABEL[kind]}, ${count}`}
+              aria-pressed={active}
+              style={active ? { borderColor: `var(--c-${kind})`, color: `var(--c-${kind})` } : undefined}
+              onClick={() => useUI.getState().dispatchPanel({ type: "library", group: kind })}
+            >
+              <span className={styles.kindSwatch} style={{ background: `var(--c-${kind})` }} />
+              <span className={styles.kindCount}>{count}</span>
+            </button>
+          );
+        })
+      )}
+      <button
+        type="button"
+        className={styles.cell}
+        aria-label="Connector (L)"
+        title="Connector (L)"
+        aria-pressed={linking !== null}
+        onClick={() => {
+          setTool("select");
+          if (connectPhase()) {
+            cancelConnect();
+            return;
+          }
+          const sel = diagramSelection();
+          if (sel.nodes.length === 1 && !sel.edge) startConnect(sel.nodes[0]!);
+          else armConnect();
+        }}
+      >
+        <Icon name="arrow" />
+      </button>
+      <button type="button" className={styles.cell} aria-label="Zone (F)" title="Zone is not available yet" aria-disabled="true" disabled>
+        <Icon name="frame" />
+      </button>
       <span className={styles.railSep} />
       <StateCell name="colour" label={`Colour ${color}`}>
         <span className={styles.fill} style={{ background: color, opacity }} />

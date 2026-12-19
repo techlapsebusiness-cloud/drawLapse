@@ -19,6 +19,9 @@ export type ChipPalette = {
   line: string;
   ink: string;
   muted: string;
+  paper: string;
+  wire: string;
+  wire2: string;
   kind: Record<Kind, string>;
 };
 
@@ -46,6 +49,9 @@ export function chipPalette(): ChipPalette {
     line: cssVar("--line-2", "#4a4741"),
     ink: cssVar("--ink", "#f0ece4"),
     muted: cssVar("--muted", "#a39e93"),
+    paper: cssVar("--paper", "#1a1916"),
+    wire: cssVar("--wire", "#a39e93"),
+    wire2: cssVar("--wire-2", "#7d7870"),
     kind,
   };
 }

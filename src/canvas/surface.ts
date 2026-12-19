@@ -1,14 +1,24 @@
 import { clampZoom, panBy, screenPt, toWorld, zoomAt, type ScreenPt, type Viewport, type WorldPt } from "./coords";
 import { getScene, setInteracting, setViewport, subscribeDoc } from "./doc";
 import { ERASER_PX, hitsAlong } from "./eraser";
-import { pickSelectable } from "./hit";
+import { pickSelectable, pickTarget } from "./hit";
+import { BASIC_SHAPES, placeOrigin, type Placeable } from "./catalog";
 import { commit } from "./history";
 import { DROP_PX } from "./ink";
 import { discardsTouchGesture, singleTouch, type PalmView } from "./palm";
-import { applyView, clearCanvas, drawGuides, drawItem, drawMarquee, paintPaper, paintRegion, paintWet, strokeBox, type Pen } from "./render";
+import { chipPalette } from "./chip";
+import { applyView, clearCanvas, drawConnectOutline, drawGuides, drawItem, drawMarquee, drawPorts, drawRoute, paintPaper, paintRegion, paintWet, strokeBox, type Pen } from "./render";
+import { cancelConnect, connectPhase, subscribeConnect, takeConnectTap } from "./connectMode";
+import { diagramSelection, setDiagramChrome, setDiagramSelection, subscribeDiagram } from "./diagramSel";
+import { commitEditor, editorSession, openEditor, openLabelEditor, revertEditor } from "./editor";
+import { placeChip, subscribePlaced } from "./place";
+import { getQuickAdd, setQuickAdd } from "./quickAdd";
+import { PORT_HIT, portPoint, routeNodes, topmostPort, type Side } from "./route";
 import { movedPast, nodesTouching, rectBetween, selectionAfterClick, selectionAfterMarquee, snapMove, type Guide, type Rect } from "./select";
-import { strokePt, type Item, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
+import { isDoubleTap, recordTap, type LastTap } from "./tap";
+import { strokePt, type Edge, type Item, type Node, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
 import { readAltitude } from "./tilt";
+import { guardPointerDown } from "../ui/floatGuard";
 
 export type CanvasTool = "select" | "pan" | "pencil" | "eraser";
 
@@ -36,6 +46,9 @@ export type CanvasOptions = {
   getPen: () => Pen;
   /** Canvas setting. Read per event so it applies without rebinding. */
   getFingerDraws: () => boolean;
+  /** A chip armed by a tap. Read per pointerdown. */
+  getArmed: () => Placeable | null;
+  clearArmed: () => void;
   onSelect: (id: string | null) => void;
   onRemoved: (ids: string[]) => void;
 };
@@ -45,6 +58,8 @@ export type CanvasHandle = {
   repaint: () => void;
   zoomStep: (dir: 1 | -1) => void;
   zoomReset: () => void;
+  placeQuickAdd: (shapeId: string) => void;
+  cancelQuickAdd: () => void;
 };
 
 type Gesture =
@@ -71,12 +86,13 @@ type Gesture =
       origin: ScreenPt;
       world: WorldPt;
       target: string | null;
-      targetKind: "node" | "stroke" | "empty";
+      targetKind: "node" | "stroke" | "edge" | "empty";
       moved: boolean;
       dragging: boolean;
       origins: { id: string; x: number; y: number }[] | null;
       box: Rect | null;
-    };
+    }
+  | { kind: "connect"; id: number; touch: boolean; fromId: string; side: Side; at: WorldPt };
 
 type Pinch = { ids: [number, number]; anchor: WorldPt; dist0: number; zoom0: number };
 
@@ -132,7 +148,22 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
 
   /** Node ids chosen with the select tool. Strokes still go through the properties panel. */
   let nodeIds: string[] = [];
+  let edgeId: string | null = null;
   let moveGuides: Guide[] = [];
+  const publishSel = (): void => setDiagramSelection(nodeIds, edgeId);
+  const syncChrome = (): void => {
+    const g = gesture;
+    setDiagramChrome({
+      dragging: g.kind === "select" && g.dragging,
+      marquee: g.kind === "select" && g.targetKind === "empty" && g.moved,
+      connecting: g.kind === "connect",
+    });
+  };
+  /** Fine pointers reveal the node under the cursor. A coarse pointer reveals the selection. */
+  let hoverId: string | null = null;
+  let portCoarse = false;
+  /** Last completed node tap. A second tap on the same id within 320ms opens the editor. */
+  let lastTap: LastTap = null;
   const nodeSet = (): ReadonlySet<string> => new Set(nodeIds);
 
   const selectedStroke = (): Stroke | null => {
@@ -156,8 +187,9 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       { minX: v.x, minY: v.y, maxX: v.x + cssW / v.zoom, maxY: v.y + cssH / v.zoom },
       selectedStroke(),
       nodeSet(),
+      edgeId,
     );
-    if (moveGuides.length > 0) drawGuides(paperCtx, moveGuides, v, cssW, cssH);
+    paintDiagram(paperCtx);
     painted = v;
     window.clearTimeout(settleTimer);
   };
@@ -167,7 +199,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     if (!painted || x1 <= x0 || y1 <= y0) return;
     const k = painted.zoom * dpr;
     const region = { minX: painted.x + x0 / k, minY: painted.y + y0 / k, maxX: painted.x + x1 / k, maxY: painted.y + y1 / k };
-    paintRegion(paperCtx, visibleItems(), painted, dpr, region, selectedStroke(), nodeSet());
+    paintRegion(paperCtx, visibleItems(), painted, dpr, region, selectedStroke(), nodeSet(), edgeId);
   };
 
   /**
@@ -226,18 +258,61 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
 
   const schedulePaper = (): void => queuePaper("full");
 
+  const portNodes = (): { node: Node; coarse: boolean }[] => {
+    if (o.getTool() !== "select" || gesture.kind === "connect" || connectPhase()) return [];
+    const items = getScene().items;
+    if (portCoarse) {
+      return nodeIds.flatMap((id) => {
+        const item = items.find((entry) => entry.id === id);
+        return item?.type === "node" ? [{ node: item, coarse: true }] : [];
+      });
+    }
+    if (!hoverId) return [];
+    const item = items.find((entry) => entry.id === hoverId);
+    return item?.type === "node" ? [{ node: item, coarse: false }] : [];
+  };
+
+  const connectPreview = () => {
+    const g = gesture;
+    if (g.kind !== "connect") return null;
+    const from = getScene().items.find((entry) => entry.id === g.fromId);
+    if (from?.type !== "node") return null;
+    const v = getScene().viewport;
+    const radius = (g.touch ? PORT_HIT.coarse : PORT_HIT.fine) / v.zoom;
+    const port = topmostPort(getScene().items, g.at, radius);
+    const aimed = port && port.id !== from.id ? getScene().items.find((entry) => entry.id === port.id) : pickSelectable(getScene().items, g.at, ERASER_PX / v.zoom);
+    if (aimed?.type === "node" && aimed.id !== from.id) {
+      return routeNodes(from, aimed, g.side, port && port.id === aimed.id ? port.side : null);
+    }
+    return [portPoint(from, g.side), g.at];
+  };
+
+  /** Ports, the wire being dragged, the marquee, and alignment guides. Drawn above the scene. */
+  const paintDiagram = (ctx: CanvasRenderingContext2D): void => {
+    const ports = portNodes();
+    const preview = connectPreview();
+    const marquee = gesture.kind === "select" ? gesture.box : null;
+    const fromId = connectPhase()?.from ?? null;
+    const source = fromId ? getScene().items.find((entry) => entry.id === fromId) : undefined;
+    const outline = source?.type === "node" ? source : null;
+    if (ports.length === 0 && !preview && !marquee && moveGuides.length === 0 && !outline) return;
+    const v = getScene().viewport;
+    const palette = chipPalette();
+    applyView(ctx, v, dpr);
+    for (const port of ports) drawPorts(ctx, port.node, v.zoom, port.coarse, palette);
+    if (preview) drawRoute(ctx, preview, palette.wire, 1.5);
+    if (marquee) drawMarquee(ctx, marquee, v.zoom);
+    if (moveGuides.length > 0) drawGuides(ctx, moveGuides, v, cssW, cssH);
+    if (outline) drawConnectOutline(ctx, outline, v.zoom);
+  };
+
   const paintWetNow = (predicted: StrokePt[] = []): void => {
     if (gesture.kind === "draw") {
       paintWet(wetCtx, getScene().viewport, dpr, gesture.pts, predicted, gesture);
       return;
     }
     clearCanvas(wetCtx);
-    const marquee = gesture.kind === "select" ? gesture.box : null;
-    if (!marquee && moveGuides.length === 0) return;
-    const v = getScene().viewport;
-    applyView(wetCtx, v, dpr);
-    if (marquee) drawMarquee(wetCtx, marquee, v.zoom);
-    if (moveGuides.length > 0) drawGuides(wetCtx, moveGuides, v, cssW, cssH);
+    paintDiagram(wetCtx);
   };
 
   /** Coalesced pencil samples arrive faster than a frame. One wet paint per frame is enough. */
@@ -427,7 +502,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       t0: g.t0,
       t1: g.t0 + last.t,
     };
-    commit({ kind: "add", item: stroke, index: scene.items.length });
+    commit({ kind: "add", entries: [{ item: stroke, index: scene.items.length }] });
     if (paperPending === "none" && painted === scene.viewport) {
       applyView(paperCtx, scene.viewport, dpr);
       drawItem(paperCtx, stroke);
@@ -444,6 +519,21 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     capture(e);
     const tool: CanvasTool = spaceDown ? "pan" : o.getTool();
     const v = getScene().viewport;
+    if (connectPhase() && tool !== "select") cancelConnect();
+    if (tool === "select" && connectPhase()) {
+      const w = toWorld(s, v);
+      const hit = pickSelectable(getScene().items, w, ERASER_PX / v.zoom);
+      lastTap = null;
+      const result = takeConnectTap(hit?.type === "node" ? hit.id : null);
+      if (result === "armed" && hit?.type === "node") {
+        nodeIds = [hit.id];
+        edgeId = null;
+        publishSel();
+        o.onSelect(null);
+      }
+      schedulePaper();
+      return;
+    }
     if (tool === "pan") {
       gesture = { kind: "pan", id: e.pointerId, touch, last: s };
     } else if (tool === "pencil") {
@@ -469,7 +559,31 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       eraseTo(w);
     } else {
       const w = toWorld(s, v);
-      const hit = pickSelectable(getScene().items, w, ERASER_PX / v.zoom);
+      const port = topmostPort(getScene().items, w, (touch ? PORT_HIT.coarse : PORT_HIT.fine) / v.zoom);
+      if (port) {
+        lastTap = null;
+        gesture = { kind: "connect", id: e.pointerId, touch, fromId: port.id, side: port.side, at: w };
+        paintWetNow();
+        return;
+      }
+      const hit = pickTarget(getScene().items, w, ERASER_PX / v.zoom, v.zoom);
+      if ((hit?.type === "node" || hit?.type === "edge") && !e.shiftKey && isDoubleTap(lastTap, hit.id, performance.now())) {
+        lastTap = null;
+        if (hit.type === "node") {
+          nodeIds = [hit.id];
+          edgeId = null;
+          publishSel();
+          o.onSelect(null);
+          openEditor(hit.id, "title");
+        } else {
+          nodeIds = [];
+          edgeId = hit.id;
+          publishSel();
+          openLabelEditor(hit.id);
+        }
+        schedulePaper();
+        return;
+      }
       gesture = {
         kind: "select",
         id: e.pointerId,
@@ -477,7 +591,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
         origin: s,
         world: w,
         target: hit?.id ?? null,
-        targetKind: hit?.type === "node" || hit?.type === "stroke" ? hit.type : "empty",
+        targetKind: hit?.type === "node" || hit?.type === "stroke" || hit?.type === "edge" ? hit.type : "empty",
         moved: false,
         dragging: false,
         origins: null,
@@ -529,29 +643,62 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       moveGuides = [];
       if (entries.length > 0) commit({ kind: "move", entries });
       else schedulePaper();
+      lastTap = null;
       return;
     }
     if (g.targetKind === "empty" && g.moved) {
       const box = rectBetween(g.world, toWorld(local(e), getScene().viewport));
       nodeIds = selectionAfterMarquee(nodeIds, nodesTouching(getScene().items, box), shift);
+      edgeId = null;
+      publishSel();
       o.onSelect(null);
+      lastTap = null;
     } else if (!g.moved && g.targetKind === "node" && g.target) {
       nodeIds = selectionAfterClick(nodeIds, g.target, shift);
+      edgeId = null;
+      publishSel();
+      o.onSelect(null);
+    } else if (!g.moved && g.targetKind === "edge" && g.target) {
+      nodeIds = [];
+      edgeId = g.target;
+      publishSel();
       o.onSelect(null);
     } else if (!g.moved && g.targetKind === "stroke" && g.target) {
       nodeIds = [];
+      edgeId = null;
+      publishSel();
       o.onSelect(g.target);
     } else if (!g.moved && !shift) {
       nodeIds = [];
+      edgeId = null;
+      publishSel();
       o.onSelect(null);
     } else {
+      if (!g.moved) lastTap = null;
       return;
     }
+    if (!g.moved && !shift && (g.targetKind === "node" || g.targetKind === "edge") && g.target) {
+      lastTap = recordTap(lastTap, g.target, performance.now());
+    } else if (!g.moved) lastTap = null;
     schedulePaper();
   };
 
   const onDown = (e: PointerEvent): void => {
     if (!(e.target instanceof HTMLCanvasElement)) return;
+    if (editorSession()) {
+      commitEditor();
+      schedulePaper();
+      e.preventDefault();
+      return;
+    }
+    const armed = o.getArmed();
+    if (armed) {
+      o.clearArmed();
+      const w = toWorld(local(e), getScene().viewport);
+      placeChip(armed, w.x, w.y);
+      e.preventDefault();
+      return;
+    }
     logPalm(e);
     const s = local(e);
     const touch = e.pointerType === "touch";
@@ -561,6 +708,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       capture(e);
       if (touches.size >= 2) {
         if (gesture.kind !== "idle" && gesture.touch) cancelGesture();
+        if (connectPhase()) cancelConnect();
         if (!pinch) startPinch();
         return;
       }
@@ -572,6 +720,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       if (decision === "pan") {
         if (gesture.kind !== "idle") return;
         e.preventDefault();
+        if (connectPhase()) cancelConnect();
         gesture = { kind: "pan", id: e.pointerId, touch: true, last: s };
         return;
       }
@@ -602,9 +751,31 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     }
   };
 
+  const trackHover = (e: PointerEvent): void => {
+    if (o.getTool() !== "select" || gesture.kind === "connect" || connectPhase()) return;
+    if (e.pointerType === "touch") {
+      if (!portCoarse) {
+        portCoarse = true;
+        hoverId = null;
+        schedulePaper();
+      }
+      return;
+    }
+    const wasCoarse = portCoarse;
+    portCoarse = false;
+    const v = getScene().viewport;
+    const hit = pickSelectable(getScene().items, toWorld(local(e), v), ERASER_PX / v.zoom);
+    const id = hit?.type === "node" ? hit.id : null;
+    if (id === hoverId && !wasCoarse) return;
+    hoverId = id;
+    schedulePaper();
+    paintWetNow();
+  };
+
   const onMove = (e: PointerEvent): void => {
     if (e.pointerType === "pen" && e.buttons === 0) noteHover(true);
     logPalm(e);
+    if (gesture.kind === "idle") trackHover(e);
     if (touches.has(e.pointerId)) touches.set(e.pointerId, local(e));
     if (pinch?.ids.includes(e.pointerId)) applyPinch();
     const g = gesture;
@@ -638,6 +809,8 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       if (g.targetKind !== "node" || !g.target) return;
       if (!g.dragging) {
         if (!nodeIds.includes(g.target)) nodeIds = e.shiftKey ? [...nodeIds, g.target] : [g.target];
+        edgeId = null;
+        publishSel();
         const origins = nodeIds.flatMap((id) => {
           const item = getScene().items.find((entry) => entry.id === id);
           return item?.type === "node" ? [{ id, x: item.x, y: item.y }] : [];
@@ -647,6 +820,10 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
         g.dragging = true;
       }
       dragSelection(g, s);
+    } else if (g.kind === "connect") {
+      g.at = toWorld(local(e), getScene().viewport);
+      schedulePaper();
+      paintWetNow();
     }
   };
 
@@ -681,7 +858,35 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     } else if (g.kind === "select") {
       if (e.type === "pointercancel" && g.dragging && g.origins) restoreOrigins(g.origins);
       else if (e.type !== "pointercancel") commitSelect(g, e);
+      else lastTap = null;
       moveGuides = [];
+      paintWetNow();
+    } else if (g.kind === "connect") {
+      if (e.type !== "pointercancel") {
+        const v = getScene().viewport;
+        const at = toWorld(local(e), v);
+        const radius = (g.touch ? PORT_HIT.coarse : PORT_HIT.fine) / v.zoom;
+        const port = topmostPort(getScene().items, at, radius);
+        const aimed = port && port.id !== g.fromId ? getScene().items.find((entry) => entry.id === port.id) : pickSelectable(getScene().items, at, ERASER_PX / v.zoom);
+        if (aimed?.type === "node" && aimed.id !== g.fromId) {
+          const edge: Edge = {
+            type: "edge",
+            id: newId(),
+            from: g.fromId,
+            to: aimed.id,
+            fromSide: g.side,
+            toSide: port && port.id === aimed.id ? port.side : null,
+            style: "sync",
+            label: "",
+          };
+          commit({ kind: "add", entries: [{ item: edge, index: getScene().items.length }] });
+        } else if (!aimed) {
+          setQuickAdd({ x: at.x, y: at.y, fromId: g.fromId, fromSide: g.side });
+          schedulePaper();
+        } else {
+          schedulePaper();
+        }
+      }
       paintWetNow();
     }
   };
@@ -702,6 +907,24 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
 
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key === "Escape" && !typing(e.target)) {
+      if (editorSession()) {
+        revertEditor();
+        return;
+      }
+      if (getQuickAdd()) {
+        setQuickAdd(null);
+        return;
+      }
+      if (connectPhase()) {
+        cancelConnect();
+        schedulePaper();
+        return;
+      }
+      if (gesture.kind === "connect") {
+        gesture = { kind: "idle" };
+        paintWetNow();
+        schedulePaper();
+      }
       if (gesture.kind === "select" && gesture.dragging && gesture.origins) {
         restoreOrigins(gesture.origins);
         gesture = { kind: "idle" };
@@ -709,8 +932,10 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
         paintWetNow();
         schedulePaper();
       }
-      if (nodeIds.length > 0 || o.getSelectedId()) {
+      if (nodeIds.length > 0 || edgeId || o.getSelectedId()) {
         nodeIds = [];
+        edgeId = null;
+        publishSel();
         o.onSelect(null);
         schedulePaper();
       }
@@ -729,19 +954,52 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     delete host.dataset.space;
   };
 
+  const stopPlaced = subscribePlaced((node) => {
+    nodeIds = [node.id];
+    edgeId = null;
+    publishSel();
+    o.onSelect(null);
+    schedulePaper();
+  });
+
+  const stopConnect = subscribeConnect(() => schedulePaper());
+
+  const stopSel = subscribeDiagram(() => {
+    const sel = diagramSelection();
+    const same = sel.edge === edgeId && sel.nodes.length === nodeIds.length && sel.nodes.every((id, i) => id === nodeIds[i]);
+    if (same) return;
+    nodeIds = [...sel.nodes];
+    edgeId = sel.edge;
+    schedulePaper();
+  });
+
   const stopDoc = subscribeDoc((change) => {
+    if (change !== "viewport" && change !== "append") {
+      const live = new Set(getScene().items.map((item) => item.id));
+      const nodes = nodeIds.filter((id) => live.has(id));
+      const edge = edgeId && live.has(edgeId) ? edgeId : null;
+      if (nodes.length !== nodeIds.length || edge !== edgeId) {
+        nodeIds = nodes;
+        edgeId = edge;
+        publishSel();
+      }
+      const from = connectPhase()?.from;
+      if (from && !live.has(from)) cancelConnect();
+    }
     if (change === "viewport") queuePaper("view");
     else if (change !== "append") schedulePaper();
-    if (change === "viewport" && (gesture.kind === "draw" || gesture.kind === "select")) paintWetNow();
+    if (change === "viewport" && (gesture.kind === "draw" || gesture.kind === "select" || gesture.kind === "connect")) paintWetNow();
   });
 
   let wheelTimer = 0;
   const down = (e: PointerEvent): void => {
     onDown(e);
+    syncChrome();
     syncInteracting();
   };
   const end = (e: PointerEvent): void => {
     onEnd(e);
+    syncChrome();
     syncInteracting();
   };
   const wheel = (e: WheelEvent): void => {
@@ -772,11 +1030,17 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     noteHover(true);
   };
   const onLeave = (e: PointerEvent): void => {
-    if (e.pointerType !== "pen") return;
-    logPalm(e);
     const next = e.relatedTarget;
-    if (next instanceof Node && host.contains(next)) return;
-    noteHover(false);
+    const left = !(next instanceof Node && host.contains(next));
+    if (e.pointerType === "pen") {
+      logPalm(e);
+      if (left) noteHover(false);
+    }
+    if (left && hoverId) {
+      hoverId = null;
+      schedulePaper();
+      paintWetNow();
+    }
   };
 
   const ro = new ResizeObserver(resize);
@@ -786,8 +1050,14 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
   host.addEventListener("touchend", blockNativeTouch, { passive: false });
   host.addEventListener("gesturestart", blockNativeGesture);
   host.addEventListener("dblclick", blockNativeGesture);
+  const onGuard = (e: PointerEvent): void => guardPointerDown(e.target);
+  host.addEventListener("pointerdown", onGuard, true);
   host.addEventListener("pointerdown", down);
-  host.addEventListener("pointermove", onMove);
+  const move = (e: PointerEvent): void => {
+    onMove(e);
+    syncChrome();
+  };
+  host.addEventListener("pointermove", move);
   host.addEventListener("pointerup", end);
   host.addEventListener("pointercancel", end);
   host.addEventListener("pointerover", onOver);
@@ -804,6 +1074,12 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
   return {
     dispose: () => {
       stopDoc();
+      stopSel();
+      stopConnect();
+      stopPlaced();
+      cancelConnect();
+      setDiagramSelection([], null);
+      setDiagramChrome({ dragging: false, marquee: false, connecting: false });
       window.clearTimeout(settleTimer);
       window.clearTimeout(wheelTimer);
       cancelWet();
@@ -814,8 +1090,9 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       host.removeEventListener("touchend", blockNativeTouch);
       host.removeEventListener("gesturestart", blockNativeGesture);
       host.removeEventListener("dblclick", blockNativeGesture);
+      host.removeEventListener("pointerdown", onGuard, true);
       host.removeEventListener("pointerdown", down);
-      host.removeEventListener("pointermove", onMove);
+      host.removeEventListener("pointermove", move);
       host.removeEventListener("pointerup", end);
       host.removeEventListener("pointercancel", end);
       host.removeEventListener("pointerover", onOver);
@@ -827,5 +1104,47 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     repaint: schedulePaper,
     zoomStep: (dir) => zoomAround(getScene().viewport.zoom * (dir > 0 ? BUTTON_ZOOM : 1 / BUTTON_ZOOM)),
     zoomReset: () => zoomAround(1),
+    placeQuickAdd: (shapeId) => {
+      const pending = getQuickAdd();
+      const choice = BASIC_SHAPES.find((shape) => shape.id === shapeId);
+      const from = pending ? getScene().items.find((item) => item.id === pending.fromId) : undefined;
+      setQuickAdd(null);
+      if (!pending || !choice || from?.type !== "node") return;
+      const origin = placeOrigin(pending.x, pending.y);
+      const node: Node = {
+        type: "node",
+        id: newId(),
+        x: origin.x,
+        y: origin.y,
+        kind: "basic",
+        icon: choice.icon,
+        title: choice.title,
+        detail: "",
+      };
+      const edge: Edge = {
+        type: "edge",
+        id: newId(),
+        from: pending.fromId,
+        to: node.id,
+        fromSide: pending.fromSide,
+        toSide: null,
+        style: "sync",
+        label: "",
+      };
+      const index = getScene().items.length;
+      commit({
+        kind: "add",
+        entries: [
+          { item: node, index },
+          { item: edge, index: index + 1 },
+        ],
+      });
+      nodeIds = [node.id];
+      edgeId = null;
+      publishSel();
+      o.onSelect(null);
+      schedulePaper();
+    },
+    cancelQuickAdd: () => setQuickAdd(null),
   };
 }

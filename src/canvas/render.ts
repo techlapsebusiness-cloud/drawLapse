@@ -1,7 +1,8 @@
 import { chipPalette, drawChip, type ChipPalette } from "./chip";
 import type { Viewport } from "./coords";
 import { solidOutline, strokeMarks, type Pt } from "./ink";
-import { NODE_H, NODE_W, strokePt, type Item, type Node, type Scene, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
+import { ELBOW, PORT_DOT, SIDES, pathMidpoint, portPoint, routeNodes, type Pt as RoutePt } from "./route";
+import { NODE_H, NODE_W, strokePt, type Edge, type Item, type Node, type Scene, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
 
 export type Box = { minX: number; minY: number; maxX: number; maxY: number };
 
@@ -119,22 +120,94 @@ export function drawItem(
       drawChip(ctx, item, palette ?? chipPalette());
       return;
     case "edge":
-      if (nodes) drawEdge(ctx, item, nodes);
+      if (nodes) drawEdge(ctx, item, nodes, palette ?? chipPalette());
   }
 }
 
-/** A straight world-space line between node centres. Routing arrives with connectors. */
-function drawEdge(ctx: CanvasRenderingContext2D, edge: { from: string; to: string }, nodes: ReadonlyMap<string, Node>): void {
+/** Orthogonal corners. The elbow radius is clamped by the canvas when a segment is shorter than it. */
+function traceRoute(ctx: CanvasRenderingContext2D, points: readonly RoutePt[]): void {
+  const first = points[0];
+  if (!first) return;
+  ctx.beginPath();
+  ctx.moveTo(first.x, first.y);
+  if (points.length === 2) {
+    ctx.lineTo(points[1]!.x, points[1]!.y);
+    return;
+  }
+  for (let i = 1; i < points.length - 1; i++) {
+    const corner = points[i]!;
+    const next = points[i + 1]!;
+    ctx.arcTo(corner.x, corner.y, next.x, next.y, ELBOW);
+  }
+  const last = points[points.length - 1]!;
+  ctx.lineTo(last.x, last.y);
+}
+
+function drawWireLabel(ctx: CanvasRenderingContext2D, label: string, at: RoutePt, palette: ChipPalette): void {
+  ctx.font = '500 9px "IBM Plex Sans", ui-sans-serif, sans-serif';
+  const width = ctx.measureText(label).width;
+  const padX = 4;
+  const height = 14;
+  ctx.fillStyle = palette.paper;
+  ctx.fillRect(at.x - width / 2 - padX, at.y - height / 2, width + padX * 2, height);
+  ctx.fillStyle = palette.ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, at.x, at.y);
+}
+
+/** Four dots on the sides that can start a wire. Diameter stays constant on screen. */
+export function drawPorts(ctx: CanvasRenderingContext2D, node: Node, zoom: number, coarse: boolean, palette: ChipPalette): void {
+  const radius = (coarse ? PORT_DOT.coarse : PORT_DOT.fine) / 2 / zoom;
+  ctx.save();
+  ctx.fillStyle = palette.ink;
+  for (const side of SIDES) {
+    const at = portPoint(node, side);
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** The in-progress wire while a port is dragged. */
+export function drawRoute(ctx: CanvasRenderingContext2D, points: readonly RoutePt[], color: string, width: number): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "butt";
+  ctx.setLineDash([]);
+  traceRoute(ctx, points);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Orthogonal wire from the live node positions. A pinned side is the only extra fact stored. */
+function drawEdge(ctx: CanvasRenderingContext2D, edge: Edge, nodes: ReadonlyMap<string, Node>, palette: ChipPalette): void {
   const a = nodes.get(edge.from);
   const b = nodes.get(edge.to);
   if (!a || !b) return;
+  const points = routeNodes(a, b, edge.fromSide, edge.toSide);
   ctx.save();
-  ctx.strokeStyle = "#8a8478";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(a.x + NODE_W / 2, a.y + NODE_H / 2);
-  ctx.lineTo(b.x + NODE_W / 2, b.y + NODE_H / 2);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "butt";
+  ctx.setLineDash(edge.style === "async" ? [3, 3] : []);
+  if (edge.style === "data") {
+    ctx.strokeStyle = palette.kind.data;
+    ctx.lineWidth = 2.1;
+  } else if (edge.style === "async") {
+    ctx.strokeStyle = palette.wire2;
+    ctx.lineWidth = 1.5;
+  } else {
+    ctx.strokeStyle = palette.wire;
+    ctx.lineWidth = 1.5;
+  }
+  traceRoute(ctx, points);
   ctx.stroke();
+  const label = edge.label.trim();
+  const mid = pathMidpoint(points);
+  if (label && mid) drawWireLabel(ctx, label, mid, palette);
   ctx.restore();
 }
 
@@ -144,11 +217,18 @@ function itemBox(item: Item, nodes: ReadonlyMap<string, Node>): Box | null {
   const a = nodes.get(item.from);
   const b = nodes.get(item.to);
   if (!a || !b) return null;
-  const ax = a.x + NODE_W / 2;
-  const ay = a.y + NODE_H / 2;
-  const bx = b.x + NODE_W / 2;
-  const by = b.y + NODE_H / 2;
-  return { minX: Math.min(ax, bx), minY: Math.min(ay, by), maxX: Math.max(ax, bx), maxY: Math.max(ay, by) };
+  const points = routeNodes(a, b, item.fromSide, item.toSide);
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const point of points) {
+    if (point.x < minX) minX = point.x;
+    if (point.y < minY) minY = point.y;
+    if (point.x > maxX) maxX = point.x;
+    if (point.y > maxY) maxY = point.y;
+  }
+  return { minX, minY, maxX, maxY };
 }
 
 let inkSwap: ReadonlyMap<string, string> = new Map();
@@ -209,6 +289,7 @@ function drawItems(
   view: Box,
   selected: Stroke | null,
   selectedNodes: ReadonlySet<string>,
+  selectedEdge: string | null = null,
 ): void {
   const nodes = nodesById(items);
   const palette = chipPalette();
@@ -225,6 +306,16 @@ function drawItems(
     const box = itemBox(item, nodes);
     if (box && overlaps(box, view)) drawSelectRect(ctx, item.x, item.y, NODE_W, NODE_H, zoom);
   }
+  if (selectedEdge) {
+    const edge = items.find((item) => item.id === selectedEdge);
+    const a = edge?.type === "edge" ? nodes.get(edge.from) : undefined;
+    const b = edge?.type === "edge" ? nodes.get(edge.to) : undefined;
+    if (edge?.type === "edge" && a && b) {
+      ctx.lineWidth = 1.5 / zoom;
+      traceRoute(ctx, routeNodes(a, b, edge.fromSide, edge.toSide));
+      ctx.stroke();
+    }
+  }
   if (selected) {
     const b = geometry(selected).box;
     drawSelectRect(ctx, b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY, zoom);
@@ -233,6 +324,24 @@ function drawItems(
 }
 
 const GUIDE = "#ff2bd6";
+const CONNECT = "#3dcc6e";
+
+function connectInk(): string {
+  if (typeof document === "undefined") return CONNECT;
+  const value = getComputedStyle(document.documentElement).getPropertyValue("--connect").trim();
+  return value || CONNECT;
+}
+
+/** Dashed green outline on the connect-mode source. Pad and dash stay constant screen px. */
+export function drawConnectOutline(ctx: CanvasRenderingContext2D, node: { x: number; y: number }, zoom: number): void {
+  const pad = 6 / zoom;
+  ctx.save();
+  ctx.strokeStyle = connectInk();
+  ctx.lineWidth = 1.5 / zoom;
+  ctx.setLineDash([5 / zoom, 3 / zoom]);
+  ctx.strokeRect(node.x - pad, node.y - pad, NODE_W + pad * 2, NODE_H + pad * 2);
+  ctx.restore();
+}
 
 /** Magenta lines through matched edges. `at` is a world coordinate; the view supplies the span. */
 export function drawGuides(
@@ -281,10 +390,11 @@ export function paintPaper(
   view: Box,
   selected: Stroke | null,
   selectedNodes: ReadonlySet<string> = EMPTY_IDS,
+  selectedEdge: string | null = null,
 ): void {
   clearCanvas(ctx);
   applyView(ctx, scene.viewport, dpr);
-  drawItems(ctx, scene.items, scene.viewport.zoom, view, selected, selectedNodes);
+  drawItems(ctx, scene.items, scene.viewport.zoom, view, selected, selectedNodes, selectedEdge);
 }
 
 /** Redraws only the world rect `region`, leaving every pixel outside it untouched. */
@@ -296,6 +406,7 @@ export function paintRegion(
   region: Box,
   selected: Stroke | null,
   selectedNodes: ReadonlySet<string> = EMPTY_IDS,
+  selectedEdge: string | null = null,
 ): void {
   const w = region.maxX - region.minX;
   const h = region.maxY - region.minY;
@@ -306,7 +417,7 @@ export function paintRegion(
   ctx.rect(region.minX, region.minY, w, h);
   ctx.clip();
   ctx.clearRect(region.minX, region.minY, w, h);
-  drawItems(ctx, items, v.zoom, region, selected, selectedNodes);
+  drawItems(ctx, items, v.zoom, region, selected, selectedNodes, selectedEdge);
   ctx.restore();
 }
 
