@@ -52,7 +52,7 @@ function persist<K extends keyof Settings>(key: K, value: Settings[K]): void {
 
 export const useUI = create<UIState>((set) => ({
   ...stored(),
-  tool: "pencil",
+  tool: "select",
   setTool: (tool) =>
     set((s) => {
       if (tool !== s.tool) cancelConnect();

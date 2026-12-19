@@ -2,6 +2,7 @@ import { useState } from "react";
 import { serializeScene, type Scene } from "../canvas/scene";
 import { currentUser, signInWithGoogle } from "../auth";
 import { publishShare, SHARE_EXPIRIES, type ShareExpiry } from "../share/cloud";
+import { isPro } from "../plan";
 import styles from "./shell.module.css";
 
 const LABEL: Record<ShareExpiry, string> = {
@@ -28,6 +29,10 @@ export function ShareSheet({ canvasId, scene, onClose }: { canvasId: string; sce
   };
 
   const share = (): void => {
+    if (!isPro()) {
+      setError("Share links are part of Pro.");
+      return;
+    }
     const user = currentUser();
     if (!user) {
       setNeedsAuth(true);

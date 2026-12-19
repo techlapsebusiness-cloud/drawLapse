@@ -11,20 +11,28 @@
         "destination": "/share.html"
       },
       {
+        "source": "/c/**",
+        "destination": "/index.html"
+      },
+      {
         "source": "/canvases",
-        "destination": "/canvas.html"
+        "destination": "/index.html"
       },
       {
         "source": "/canvases/**",
-        "destination": "/canvas.html"
+        "destination": "/index.html"
       },
       {
         "source": "/canvas",
-        "destination": "/canvas.html"
+        "destination": "/index.html"
       },
       {
         "source": "/canvas/**",
-        "destination": "/canvas.html"
+        "destination": "/index.html"
+      },
+      {
+        "source": "/landing",
+        "destination": "/landing.html"
       },
       {
         "source": "/learn",
@@ -68,6 +76,10 @@
       },
       {
         "source": "/",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      },
+      {
+        "source": "/c/**",
         "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
       },
       {

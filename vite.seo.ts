@@ -31,7 +31,7 @@ export function seoFiles(): Plugin {
     apply: "build",
     closeBundle() {
       const urls: { loc: string; lastmod: string }[] = [
-        { loc: `${SITE_ORIGIN}/`, lastmod: gitLastmod("landing.html") },
+        { loc: `${SITE_ORIGIN}/landing`, lastmod: gitLastmod("landing.html") },
         { loc: `${SITE_ORIGIN}/learn`, lastmod: gitLastmod("src/content/learn") },
       ];
       for (const lesson of loadLessons()) {
@@ -74,7 +74,9 @@ Allow: /
 User-agent: PerplexityBot
 Allow: /
 
+Disallow: /c
 Disallow: /canvas
+Disallow: /canvases
 Disallow: /go/
 
 Sitemap: ${SITE_ORIGIN}/sitemap.xml

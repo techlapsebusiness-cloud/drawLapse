@@ -1,8 +1,15 @@
 import { chipPalette, drawChip, type ChipPalette } from "./chip";
 import type { Viewport } from "./coords";
 import { solidOutline, strokeMarks, type Pt } from "./ink";
+import { ARROW_HALF, ARROW_LEN, FLOW_UNDERLAY, PATH_DIM, tangentAt } from "./motion";
 import { ELBOW, PORT_DOT, SIDES, pathMidpoint, portPoint, routeNodes, type Pt as RoutePt } from "./route";
 import { NODE_H, NODE_W, strokePt, type Edge, type Item, type Node, type Scene, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
+
+export type PaperMotion = {
+  hide: ReadonlySet<string>;
+  keep: ReadonlySet<string> | null;
+  underlay: ReadonlySet<string>;
+};
 
 export type Box = { minX: number; minY: number; maxX: number; maxY: number };
 
@@ -88,6 +95,53 @@ export function strokeBox(stroke: Stroke): Box {
   return geometry(stroke).box;
 }
 
+/** Sync and async wires are 1.5; data is 2.1. */
+export function edgeWidth(style: Edge["style"]): number {
+  return style === "data" ? 2.1 : 1.5;
+}
+
+function union(box: Box, x: number, y: number, r = 0): void {
+  grow(box, x, y, r);
+}
+
+/**
+ * World-space bounds of one item. Edges include half the wire width and the label chip.
+ * Null when an edge is missing an end.
+ */
+export function itemBounds(item: Item, nodes: ReadonlyMap<string, Node>): Box | null {
+  switch (item.type) {
+    case "stroke": {
+      const box = geometry(item).box;
+      return Number.isFinite(box.minX) ? box : null;
+    }
+    case "node":
+      return { minX: item.x, minY: item.y, maxX: item.x + NODE_W, maxY: item.y + NODE_H };
+    case "edge": {
+      const a = nodes.get(item.from);
+      const b = nodes.get(item.to);
+      if (!a || !b) return null;
+      const points = routeNodes(a, b, item.fromSide, item.toSide);
+      const box = emptyBox();
+      const half = edgeWidth(item.style) / 2;
+      for (const point of points) union(box, point.x, point.y, half);
+      const tip = points[points.length - 1];
+      if (tip) union(box, tip.x, tip.y, ARROW_LEN);
+      const label = item.label.trim();
+      const mid = pathMidpoint(points);
+      if (label && mid) {
+        const width = label.length * 5.4 + 8;
+        union(box, mid.x - width / 2, mid.y - 7);
+        union(box, mid.x + width / 2, mid.y + 7);
+      }
+      return Number.isFinite(box.minX) ? box : null;
+    }
+    default: {
+      const _never: never = item;
+      throw new Error(`itemBounds: unhandled ${(_never as Item).type}`);
+    }
+  }
+}
+
 /** The single world → device mapping. Everything after it draws in world units. */
 export function applyView(ctx: CanvasRenderingContext2D, v: Viewport, dpr: number): void {
   const k = dpr * v.zoom;
@@ -121,11 +175,22 @@ export function drawItem(
       return;
     case "edge":
       if (nodes) drawEdge(ctx, item, nodes, palette ?? chipPalette());
+      return;
+    default: {
+      const _never: never = item;
+      throw new Error(`drawItem: unhandled ${(_never as Item).type}`);
+    }
   }
 }
 
+export function edgeColor(edge: Edge, palette: ChipPalette): string {
+  if (edge.style === "data") return palette.kind.data;
+  if (edge.style === "async") return palette.wire2;
+  return palette.wire;
+}
+
 /** Orthogonal corners. The elbow radius is clamped by the canvas when a segment is shorter than it. */
-function traceRoute(ctx: CanvasRenderingContext2D, points: readonly RoutePt[]): void {
+export function traceRoute(ctx: CanvasRenderingContext2D, points: readonly RoutePt[]): void {
   const first = points[0];
   if (!first) return;
   ctx.beginPath();
@@ -170,41 +235,60 @@ export function drawPorts(ctx: CanvasRenderingContext2D, node: Node, zoom: numbe
   ctx.restore();
 }
 
-/** The in-progress wire while a port is dragged. */
-export function drawRoute(ctx: CanvasRenderingContext2D, points: readonly RoutePt[], color: string, width: number): void {
+/** The in-progress wire while a port is dragged. Dashed over empty canvas; solid once a target is hovered. */
+export function drawRoute(
+  ctx: CanvasRenderingContext2D,
+  points: readonly RoutePt[],
+  color: string,
+  width: number,
+  dashed = false,
+): void {
   ctx.save();
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
   ctx.lineJoin = "round";
   ctx.lineCap = "butt";
-  ctx.setLineDash([]);
+  ctx.setLineDash(dashed ? [6, 4] : []);
   traceRoute(ctx, points);
   ctx.stroke();
   ctx.restore();
 }
 
+/** Filled head whose tip sits on the last point, about 8px along the incoming tangent. */
+export function drawArrowhead(ctx: CanvasRenderingContext2D, points: readonly RoutePt[], color: string): void {
+  if (points.length < 2) return;
+  const tip = points[points.length - 1]!;
+  const tan = tangentAt(points);
+  const bx = tip.x - tan.x * ARROW_LEN;
+  const by = tip.y - tan.y * ARROW_LEN;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(tip.x, tip.y);
+  ctx.lineTo(bx - tan.y * ARROW_HALF, by + tan.x * ARROW_HALF);
+  ctx.lineTo(bx + tan.y * ARROW_HALF, by - tan.x * ARROW_HALF);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Orthogonal wire from the live node positions. A pinned side is the only extra fact stored. */
-function drawEdge(ctx: CanvasRenderingContext2D, edge: Edge, nodes: ReadonlyMap<string, Node>, palette: ChipPalette): void {
+export function drawEdge(ctx: CanvasRenderingContext2D, edge: Edge, nodes: ReadonlyMap<string, Node>, palette: ChipPalette): void {
   const a = nodes.get(edge.from);
   const b = nodes.get(edge.to);
   if (!a || !b) return;
   const points = routeNodes(a, b, edge.fromSide, edge.toSide);
+  const color = edgeColor(edge, palette);
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "butt";
   ctx.setLineDash(edge.style === "async" ? [3, 3] : []);
-  if (edge.style === "data") {
-    ctx.strokeStyle = palette.kind.data;
-    ctx.lineWidth = 2.1;
-  } else if (edge.style === "async") {
-    ctx.strokeStyle = palette.wire2;
-    ctx.lineWidth = 1.5;
-  } else {
-    ctx.strokeStyle = palette.wire;
-    ctx.lineWidth = 1.5;
-  }
+  ctx.lineWidth = edgeWidth(edge.style);
+  ctx.strokeStyle = color;
   traceRoute(ctx, points);
   ctx.stroke();
+  ctx.setLineDash([]);
+  drawArrowhead(ctx, points, color);
   const label = edge.label.trim();
   const mid = pathMidpoint(points);
   if (label && mid) drawWireLabel(ctx, label, mid, palette);
@@ -212,23 +296,7 @@ function drawEdge(ctx: CanvasRenderingContext2D, edge: Edge, nodes: ReadonlyMap<
 }
 
 function itemBox(item: Item, nodes: ReadonlyMap<string, Node>): Box | null {
-  if (item.type === "stroke") return geometry(item).box;
-  if (item.type === "node") return { minX: item.x, minY: item.y, maxX: item.x + NODE_W, maxY: item.y + NODE_H };
-  const a = nodes.get(item.from);
-  const b = nodes.get(item.to);
-  if (!a || !b) return null;
-  const points = routeNodes(a, b, item.fromSide, item.toSide);
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const point of points) {
-    if (point.x < minX) minX = point.x;
-    if (point.y < minY) minY = point.y;
-    if (point.x > maxX) maxX = point.x;
-    if (point.y > maxY) maxY = point.y;
-  }
-  return { minX, minY, maxX, maxY };
+  return itemBounds(item, nodes);
 }
 
 let inkSwap: ReadonlyMap<string, string> = new Map();
@@ -290,23 +358,31 @@ function drawItems(
   selected: Stroke | null,
   selectedNodes: ReadonlySet<string>,
   selectedEdge: string | null = null,
+  motion?: PaperMotion,
 ): void {
   const nodes = nodesById(items);
   const palette = chipPalette();
   for (const item of items) {
+    if (motion?.hide.has(item.id)) continue;
     const box = itemBox(item, nodes);
-    if (box && overlaps(box, view)) drawItem(ctx, item, nodes, palette);
+    if (!box || !overlaps(box, view)) continue;
+    const dim = motion?.keep && !motion.keep.has(item.id) ? PATH_DIM : 1;
+    const under = item.type === "edge" && motion?.underlay.has(item.id);
+    ctx.save();
+    ctx.globalAlpha = under ? FLOW_UNDERLAY : dim;
+    drawItem(ctx, item, nodes, palette);
+    ctx.restore();
   }
   ctx.save();
   ctx.strokeStyle = SELECT;
   ctx.lineWidth = 1.5 / zoom;
   ctx.setLineDash([4 / zoom, 3 / zoom]);
   for (const item of items) {
-    if (item.type !== "node" || !selectedNodes.has(item.id)) continue;
+    if (item.type !== "node" || !selectedNodes.has(item.id) || motion?.hide.has(item.id)) continue;
     const box = itemBox(item, nodes);
     if (box && overlaps(box, view)) drawSelectRect(ctx, item.x, item.y, NODE_W, NODE_H, zoom);
   }
-  if (selectedEdge) {
+  if (selectedEdge && !motion?.hide.has(selectedEdge)) {
     const edge = items.find((item) => item.id === selectedEdge);
     const a = edge?.type === "edge" ? nodes.get(edge.from) : undefined;
     const b = edge?.type === "edge" ? nodes.get(edge.to) : undefined;
@@ -391,10 +467,11 @@ export function paintPaper(
   selected: Stroke | null,
   selectedNodes: ReadonlySet<string> = EMPTY_IDS,
   selectedEdge: string | null = null,
+  motion?: PaperMotion,
 ): void {
   clearCanvas(ctx);
   applyView(ctx, scene.viewport, dpr);
-  drawItems(ctx, scene.items, scene.viewport.zoom, view, selected, selectedNodes, selectedEdge);
+  drawItems(ctx, scene.items, scene.viewport.zoom, view, selected, selectedNodes, selectedEdge, motion);
 }
 
 /** Redraws only the world rect `region`, leaving every pixel outside it untouched. */
@@ -407,6 +484,7 @@ export function paintRegion(
   selected: Stroke | null,
   selectedNodes: ReadonlySet<string> = EMPTY_IDS,
   selectedEdge: string | null = null,
+  motion?: PaperMotion,
 ): void {
   const w = region.maxX - region.minX;
   const h = region.maxY - region.minY;
@@ -417,7 +495,7 @@ export function paintRegion(
   ctx.rect(region.minX, region.minY, w, h);
   ctx.clip();
   ctx.clearRect(region.minX, region.minY, w, h);
-  drawItems(ctx, items, v.zoom, region, selected, selectedNodes, selectedEdge);
+  drawItems(ctx, items, v.zoom, region, selected, selectedNodes, selectedEdge, motion);
   ctx.restore();
 }
 

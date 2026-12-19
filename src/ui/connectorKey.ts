@@ -1,10 +1,8 @@
 import { armConnect, cancelConnect, connectPhase, startConnect } from "../canvas/connectMode";
 import { diagramSelection } from "../canvas/diagramSel";
-import { useUI } from "./store";
 
 /** Same action as the rail Connector button. */
 export function toggleConnector(): void {
-  useUI.getState().setTool("select");
   if (connectPhase()) {
     cancelConnect();
     return;

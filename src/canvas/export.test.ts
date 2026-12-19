@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { EXPORT_PAD, contentBox, exportPixels, sceneIsEmpty, scenePdf, sceneSvg } from "./export.ts";
 import { peakWidth, strokeMarks } from "./ink.ts";
-import { emptyScene, strokePt, type Scene, type Stroke } from "./scene.ts";
+import { emptyScene, strokePt, type Edge, type Node, type Scene, type Stroke } from "./scene.ts";
+import { NODE_H, NODE_W } from "./scene.ts";
 
 const AT = Date.UTC(2026, 11, 18, 12);
 
@@ -122,7 +123,56 @@ test("svg stamps dots as circles and dashes with round caps, in the theme it is 
   assert.equal(clear.includes("<rect"), false);
   assert.equal(clear.includes("<pattern"), false);
   assert.match(clear, /viewBox="/);
-  assert.equal(clear.includes("500"), false);
+  assert.equal(clear.includes('viewBox="500'), false);
+});
+
+function node(id: string, x: number, y: number, title = id): Node {
+  return { type: "node", id, x, y, kind: "compute", icon: "server", title, detail: "go" };
+}
+
+function edge(id: string, from: string, to: string): Edge {
+  return { type: "edge", id, from, to, fromSide: null, toSide: null, style: "sync", label: "rpc" };
+}
+
+test("a diagram-only canvas frames the nodes and connectors, not the viewport", () => {
+  const s = scene([node("a", 0, 0, "API"), node("b", 280, 0, "DB"), edge("e", "a", "b")]);
+  const box = contentBox(s.items);
+  assert.ok(box);
+  assert.ok(box.minX <= -EXPORT_PAD);
+  assert.ok(box.maxX >= 280 + NODE_W + EXPORT_PAD);
+  assert.ok(box.maxY >= NODE_H + EXPORT_PAD);
+  assert.ok(box.minX > -80 && box.minX < 0);
+  assert.equal(s.viewport.x, 500);
+  const svg = sceneSvg(s, { theme: "night" });
+  assert.ok(svg);
+  assert.match(svg, /API/);
+  assert.match(svg, /DB/);
+  assert.match(svg, /rpc/);
+  assert.match(svg, /IBM Plex Sans/);
+  assert.match(svg, /data:font\/woff2;base64,/);
+  assert.equal(svg.includes('viewBox="500'), false);
+  const pdf = scenePdf(s, { theme: "night" });
+  assert.ok(pdf);
+  const text = new TextDecoder().decode(pdf);
+  assert.match(text, /API/);
+  const w = Math.round((box.maxX - box.minX) * 100) / 100;
+  assert.match(text, new RegExp(`/MediaBox \\[0 0 ${w}`));
+});
+
+test("a mixed canvas bounds cover both the stroke and the diagram", () => {
+  const s = scene([
+    stroke({ pts: [strokePt(0, 0, 1, 0, 1.57), strokePt(10, 0, 1, 8, 1.57)], size: 18, style: "solid" }),
+    node("n", 200, 80, "Queue"),
+  ]);
+  const box = contentBox(s.items);
+  assert.ok(box);
+  assert.ok(box.minX < 0);
+  assert.ok(box.maxX >= 200 + NODE_W);
+  assert.ok(box.maxY >= 80 + NODE_H);
+  const svg = sceneSvg(s, { theme: "paper" });
+  assert.ok(svg);
+  assert.match(svg, /Queue/);
+  assert.match(svg, /<path /);
 });
 
 test("pdf is one page sized to the content and does not follow the viewport", () => {

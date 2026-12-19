@@ -6,7 +6,7 @@ This file describes what exists in the repository today. It is not a roadmap. If
 
 ## State of the product
 
-The canvas is a local-first **pencil, eraser, and architecture-diagram** surface. Nodes, connectors, inline editing, placement, selection, move, and icon and kind pickers are in the app. The tag `pre-reset` marks the code before the earlier reset. Older diagram extras that stayed out of this rebuild — zones, live motion, video replay — remain in `src/_attic/` as unimportable reference.
+The canvas is a local-first **pencil, eraser, and architecture-diagram** surface. Nodes, connectors, inline editing, placement, selection, move, icon and kind pickers, live arrows, and replay video are in the app. The tag `pre-reset` marks the code before the earlier reset. Older diagram extras that stayed out of this rebuild — zones, simulation — remain in `src/_attic/` as unimportable reference.
 
 The marketing site, the Google sign-in, and the Razorpay subscription were **not** touched by the reset. The landing page and the Learn pages still describe the pre-reset product (live diagrams, video replay, Arch mode). That copy is frozen and currently overstates the app; do not quote it as a feature list.
 
@@ -16,8 +16,8 @@ The marketing site, the Google sign-in, and the Razorpay subscription were **not
 | **Studio / publisher** | Techlapse |
 | **HTML title** | drawLapse |
 | **Stage** | Pre-release. No launch numbers, customers, or social proof. |
-| **Canvas URL** | `/canvas` (production requires Google sign-in; `vite dev` skips it). `/canvases` is the gallery. `/s/:id` is a read-only shared canvas. |
-| **IndexedDB** | database `drawlapse-canvas`, stores `scenes` (one record per canvas id), `thumbs` (webp blobs), `meta` (`active`). A legacy record at key `current` is moved onto its own id on open. |
+| **Canvas URL** | `/` is the dashboard, signed in or out. `/c/:id` is the editor. `/s/:id` is a read-only shared canvas. `/landing` is the marketing page. Old `/canvas` and `/canvases` URLs rewrite onto these. |
+| **IndexedDB** | database `drawlapse-canvas` version 4, stores `scenes` (one record per canvas id), `thumbs` (webp blobs), `records` (`deletedAt`), `meta` (`active`). A legacy record at key `current` is moved onto its own id on open. Soft-deleted canvases stay in Trash for 30 days. |
 | **Document name** | Date by default, `Canvas 18 Dec`. Click the title to rename. Empty reverts to the date. Max 80 characters. |
 
 ---
@@ -28,9 +28,9 @@ The marketing site, the Google sign-in, and the Razorpay subscription were **not
 
 | Tool | Key | What it does |
 | --- | --- | --- |
-| Select | V | Click a stroke, a node, or a connector. A stroke opens Properties. A node or connector shows the selection toolbar. Click empty paper to deselect. |
+| Select | V | The resting tool. Click a stroke, a node, or a connector. A stroke opens Properties. A node or connector shows the selection toolbar. Click empty paper to deselect. Ports start a connector. An armed chip places on the next canvas press. Opening the library, arming a chip, placing, connecting, and committing text leave Select selected. |
 | Pan | H | Drag to move the view. |
-| Pencil | P | Draws. The default tool. |
+| Pencil | P | Draws. Sticky until another tool is chosen. |
 | Eraser | E | Deletes every stroke it touches, whole. It never cuts a stroke, and it leaves nodes and connectors alone. |
 
 Undo is ⌘Z / Ctrl+Z. Redo is ⇧⌘Z, ⇧Ctrl+Z, or Ctrl+Y.
@@ -85,7 +85,7 @@ A file from before nodes existed still loads. Scene version stays 1. An unknown 
 
 A connector stores two node ids, never coordinates, so a move cannot leave a stale path. `fromSide` and `toSide` are `left`, `right`, `top`, `bottom`, or `null`. Null re-picks the side from the two nodes' positions; a set side stays pinned. Style is `sync`, `async`, or `data`. `label` is a string; an empty string draws nothing.
 
-The wire is orthogonal, with 14px stubs and 2px elbows. The elbows are applied at draw time; stored corners stay sharp. The path is recomputed from the live node positions on every paint, including while a node is dragged. Sync is a 1.5px solid `--wire`. Async is a 1.5px 3-3 dash in `--wire-2`. Data is 2.1px `--c-data`. A label sits in a paper-filled chip at the path midpoint, 9px IBM Plex Sans, with 4px padding.
+The wire is orthogonal, with 14px stubs and 2px elbows. The elbows are applied at draw time; stored corners stay sharp. The path is recomputed from the live node positions on every paint, including while a node is dragged. Sync is a 1.5px solid `--wire`. Async is a 1.5px 3-3 dash in `--wire-2`. Data is 2.1px `--c-data`. A filled arrowhead sits on the target end, 8px long. A label sits in a paper-filled chip at the path midpoint, 9px IBM Plex Sans, with 4px padding.
 
 A null side uses the facing side of the chip: horizontal when the other node is more sideways than above or below, otherwise vertical. A connector whose node id is missing stays in the file and is skipped at paint. An old edge with no sides loads both as null. An unknown style or side is rejected.
 
@@ -121,7 +121,7 @@ A library placement creates the node only, then opens the editor. A Basic shape 
 
 ### Editing
 
-The editor sits over the node, with title and detail both shown. The field that opened is focused with its text selected. `Tab` switches fields. `Enter` commits and returns focus to the canvas. `Esc` restores both fields. A click away commits. A canvas click that commits the editor leaves the pencil idle.
+The editor sits over the node, with title and detail both shown. The field that opened is focused with its text selected. `Tab` switches fields. `Enter` commits and returns focus to the canvas. `Esc` restores both fields. A click away commits. A canvas click that commits the editor continues into the current tool, so a drag or the next placement starts on that same press. A drag that starts on the open node editor commits the text and moves the node.
 
 A second tap on the same node within 320ms opens the editor on the title. The same count on a connector opens its label at the path midpoint. An empty label is removed. A tap on empty canvas, a stroke, a port, a drag, or a marquee clears the count, so tap, empty, tap leaves the editor closed. The trigger is that 320ms tap count.
 
@@ -139,7 +139,7 @@ Arrow keys nudge the selected nodes by 8px, and Shift by 80px. A held arrow is o
 
 Hovering a node with a fine pointer, or selecting it with a coarse one, shows four ports. The visible dot is 4px on a fine pointer and 5px on a coarse one. The hit radius is 15px and 20px, kept in screen px. A point strictly inside the chip belongs to the chip, so the interior still selects and moves.
 
-Dragging a port to another node draws a sync connector with an empty label. The start side is pinned. Dropping on the target's body leaves the far side automatic. Dropping on one of the target's ports pins that side too. A drop on the source node itself is ignored. `pointercancel` and Esc during the drag cancel with no connector. Dropping on empty canvas opens quick add.
+Dragging a port to another node draws a sync connector with an empty label. The start side is pinned. Dropping on the target's body leaves the far side automatic. Dropping on one of the target's ports pins that side too. A drop on the source node itself is ignored. `pointercancel` and Esc during the drag cancel with no connector. Dropping on empty canvas opens quick add. While the wire is dragged, paper stays still and the live layer redraws the source node's connectors and the preview. Pointer moves store the point and one animation frame routes and hit-tests. Over empty canvas the preview is dashed. Hovering a target highlights that node and snaps the wire to the route it will commit. The same live-layer rule applies when a node is dragged: only that selection and its connectors leave paper.
 
 Connect mode is the other path. Select a node, press Connect, then tap any other node. The button stays pressed, the source gets a dashed green outline, and ports hide while the mode is on. The new connector leaves both sides automatic. Esc, a tap on the source, a tap elsewhere, a second press of Connect, or a tool change cancels it. The rail's Connector button and the L key start the same mode. With nothing selected, Connector waits for the first node tap.
 
@@ -150,6 +150,7 @@ The toolbar floats above a node selection and below a selected connector, clampe
 ```
 node:       [rename] [icon] [kind] │ [connect] [duplicate] │ [delete]
 connector:  [sync][async][data] │ [label] [delete]
+two nodes:  [trace] [align] [duplicate] │ [delete]
 multiple:   [align] [duplicate] │ [delete]
 ```
 
@@ -195,19 +196,35 @@ Kind buttons are 38px cells with an 8px kind swatch and a count badge. The activ
 
 **Remembered** in `localStorage`: `ic-pen-style`, `ic-pen-size`, `ic-pen-color`, `ic-pen-opacity`, `ic-pen-recent`, `ic-canvas-pattern`, `ic-canvas-gap`, `ic-canvas-contrast`, `ic-canvas-snap`, `ic-finger-draws`, `ic-theme`. A value that is not one of the choices falls back to its default. `penSeen` is not among them.
 
-Snap lives in the canvas dialog only. The top-bar snap control is gone. Play is visible but disabled, with a tooltip saying it is coming. Export and Share are live.
+Snap lives in the canvas dialog only. The top-bar snap control is gone. Play walks the diagram: nodes stay visible, and connectors draw in flow order from the sources, head leading, staggered and capped. Stroke timestamps stay in the file and Play does not read them. Esc stops a replay. Selecting a connector runs marching dashes toward the head. Two selected nodes with a directed path show Trace, which dims everything off the path and sends a pulse along it. `prefers-reduced-motion` turns flow off and makes draw-on a cut. Export and Share are live.
 
-### Naming, gallery, export, share
+### Dashboard, naming, export, share
 
-A scene stores `name`, `createdAt` and `updatedAt`. Scenes saved before those fields existed load with a date name. The gallery at `/canvases` lists canvases newest first, with a thumbnail made after the save has settled (idle, separate from the save). A missing thumbnail shows the name on the background pattern. `+ New` asks for a name, background and theme; those last two become the remembered defaults. Cards can rename, duplicate, export, share and delete. Delete asks once more in the menu.
+A scene stores `name`, `createdAt` and `updatedAt`. Scenes saved before those fields existed load with a date name. The dashboard at `/` lists live canvases newest first, with a thumbnail made after the save has settled (idle, separate from the save, stored as a webp blob). A missing thumbnail shows the name on the background pattern. New canvas opens a dated canvas. Cards can open, rename, duplicate, export, share and delete. Search appears once there are more than twelve canvases.
 
-Export opens a sheet from the Export button. It frames every stroke, node, and connector, plus 32px. That padding is 96px at 3×. There is no viewport or page-size choice, and a canvas with nothing to frame disables Export and Share. PNG is 1×, 2× or 3×, and draws strokes, nodes, and connectors. SVG and PDF are rebuilt from the strokes only: a solid stroke is a filled path, a dot is a circle, a dash is a path with round caps. PDF is one page at 1×. JSON is the serializer and re-imports, including nodes and connectors. The file uses the canvas theme — background, pattern and ink — with no theme control in the sheet. PNG and SVG can be transparent, which drops the fill and the pattern. Scale and background rows are hidden for the formats they do not apply to. The filename is the slug of the name plus the created date.
+Delete names the canvas and states that any share link for it stops working, then sets `deletedAt`. Trash lives in Settings: Restore or Delete permanently. Permanent delete and the 30-day purge also revoke share links for that canvas. Soft-deleted canvases do not count toward the Free quota.
 
-Share requires a signed-in owner. The scene is gzipped, then AES-GCM encrypted in the browser. Storage receives the IV and ciphertext under a random id. Firestore stores the owner, name, expiry and `revoked`. The link is `/s/:id#k=<key>`. The fragment is not sent to the server. Expiry is 24 hours, 7 days, 30 days or never, default 7 days. Revoke, from the gallery's Links list, sets `revoked`. The API server deletes expired and revoked blobs hourly. `/s/:id` is its own page: it decrypts, pans and zooms, draws strokes, nodes, and connectors, and can write a copy into the visitor's IndexedDB. It does not load the editor. A missing key or a failed decrypt says the link is incomplete or corrupted. A revoked link says it has been turned off.
+### Plan, limits, billing
+
+The client never writes `plan` or `status`. Firestore `/users/{uid}` is readable by the owner and rejects every client write. The Razorpay webhook and the session routes write that doc on the server. Signed out, or no user doc, is Free.
+
+Free keeps `FREE_LIMIT` (2) canvases editable: the two most recently modified live canvases. Extra canvases stay on the device, stay on the grid with a lock badge, and open read only. Nothing is deleted or hidden for being over the limit. Make this one editable touches that canvas so it becomes one of the two most recently modified. Soft-deleted canvases do not count. The quota reads from the first canvas (`1 of 2 canvases used`). At the limit, New canvas and Duplicate open the paywall.
+
+Every tool and component stays on Free. PNG export stays on Free. Share links, SVG, PDF, and replay video are Pro.
+
+A local canvas count is a convention, not a wall: the drawings live in IndexedDB on the user's machine. Share links are the feature the server can refuse. Cloud sync is the enforceable Pro feature this product does not have yet.
+
+Upgrade requires Google sign-in, then Razorpay subscription checkout. The client callback does not unlock Pro. The UI shows Activating until the user doc says Pro. `past_due` keeps Pro until `currentPeriodEnd`, with a banner that the last charge failed. Cancel keeps Pro until the period ends. The plan page states that billing is monthly through Razorpay, notified 24 hours before each charge, and cancellable with access to the end of the paid period.
+
+Delete account removes the account, the subscription and share links. Local canvases on the device stay. Export everything writes a zip of scene JSON files, each carrying `version`.
+
+Export opens a sheet from the Export button. It frames every stroke, node, and connector, plus 32px. That padding is 96px at 3×. There is no viewport or page-size choice, and a canvas with nothing to frame disables Export and Share. PNG is 1×, 2× or 3×, and draws strokes, nodes, and connectors. SVG and PDF use the same item list: a solid stroke is a filled path, a dot is a circle, a dash is a path with round caps, a node is the chip, a connector is the routed wire, its arrowhead, and its label. SVG embeds IBM Plex Sans and Mono. PDF is one page at 1×, sized from those bounds. Non-finite bounds throw rather than falling back to the viewport. WEBM is the replay, painted frame by frame with the same `drawLive(t)` the canvas uses. JSON is the serializer and re-imports, including nodes and connectors. The file uses the canvas theme — background, pattern and ink — with no theme control in the sheet. PNG and SVG can be transparent, which drops the fill and the pattern. Scale and background rows are hidden for the formats they do not apply to. The filename is the slug of the name plus the created date.
+
+Share requires a signed-in owner. The scene is gzipped, then AES-GCM encrypted in the browser. Storage receives the IV and ciphertext under a random id. Firestore stores the owner, name, expiry and `revoked`. The link is `/s/:id#k=<key>`. The fragment is not sent to the server. Expiry is 24 hours, 7 days, 30 days or never, default 7 days. Revoke, from Plan, sets `revoked`. Share create is refused unless the owner's user doc is Pro. The API server deletes expired and revoked blobs hourly. `/s/:id` is its own page: it decrypts, pans and zooms, draws strokes, nodes, and connectors, and can write a copy into the visitor's IndexedDB. It does not load the editor. A missing key or a failed decrypt says the link is incomplete or corrupted. A revoked link says it has been turned off.
 
 ### Not in the canvas
 
-Zones, simulation, auto-layout, obstacle-avoiding routing, sticky notes, frames, live motion, laser, replay and video export, find, command palette, ink-to-shape conversion, hand-drawn rendering, position smoothing on solid strokes. Real-time collaboration has never existed.
+Zones, simulation, auto-layout, obstacle-avoiding routing, sticky notes, frames, laser, find, command palette, ink-to-shape conversion, hand-drawn rendering, position smoothing on solid strokes. Real-time collaboration has never existed.
 
 ---
 
@@ -231,20 +248,19 @@ Neither file imports anything.
 
 ## Account and subscription
 
-Unchanged by the reset.
-
-- **Sign in with Google** (Firebase Auth) is required to open the canvas in production. The sign-in dialog lists what is stored (name and email, subscription status and period end) and what never is (drawings, card details).
-- **Account** (top-bar menu) shows the plan and period end.
-- **Razorpay** subscriptions, with a server webhook that verifies signatures (`server/`). Prices on the landing page: Pro ₹299/month or ₹2,999/year, inclusive of GST.
+- **Sign in with Google** (Firebase Auth) is required to upgrade, share, or delete an account. The dashboard and local canvases open signed out.
+- **Account** (dashboard top bar) shows the plan badge, Plan & billing, Settings, and Sign out.
+- **Plan** lives in Firestore `/users/{uid}` and is read-only to the client. Only the server writes `plan` and `status`.
+- **Razorpay** subscriptions, with a server webhook that verifies signatures (`server/`). Pro is ₹299/month. The client waits for the user doc after checkout.
 - Drawings stay on the device. A shared link uploads an encrypted copy; the key stays in the link.
 
-The landing page sells Pro on video replay, which the canvas no longer has. That mismatch is known and is frozen with the marketing site.
+The landing page still describes the pre-reset live diagrams. The canvas replay is Play, Trace, and a WEBM of that same `drawLive(t)`. Marketing copy stays frozen.
 
 ---
 
 ## Marketing site
 
-Frozen. Landing (`/`), campaign pages (`/go/<campaign>`), Learn, privacy, terms, refunds and cancellation, contact. The landing hero and Learn demos run on `src/marketing-engine/`, a frozen copy of the pre-reset engine that only marketing code may import. It is never loaded by `/canvas`.
+Frozen. Landing (`/landing`), campaign pages (`/go/<campaign>`), Learn, privacy, terms, refunds and cancellation, contact. The landing hero and Learn demos run on `src/marketing-engine/`, a frozen copy of the pre-reset engine that only marketing code may import. It is never loaded by `/` or `/c/:id`.
 
 ---
 
@@ -256,7 +272,7 @@ The canvas is plain TypeScript in `src/canvas/`, with React only for the shell i
 
 - **Coordinates:** screen (CSS px, pointer events only), device (dpr px, inside a paint only), world (everything stored). Conversion happens once at the input boundary (`toWorld`), and a paint sets one transform (`applyView`). Hit tests, snap, and port positions are world space.
 - **Scene:** `{ version: 1, name, createdAt, updatedAt, items, viewport }`. `items` is `stroke | node | edge`, in paint order. A stroke stores world points with pressure `p`, time `t` (ms since `t0`) and tilt `alt` per sample, plus `t0` and `t1`, kept for replay. Nodes and connectors are described above. Serialize key order is fixed. Version stays 1; a file from before nodes existed still loads.
-- **Layers:** two canvases. **Paper** holds committed strokes, nodes, and connectors; **wet** holds the stroke being drawn (`desynchronized: true`). On pen-up the stroke is committed, drawn onto paper, then wet is cleared — in that order.
+- **Layers:** three canvases. **Paper** holds committed strokes, nodes, and static connectors; **live** holds animated connectors, replay, and the path pulse; **wet** holds the stroke being drawn (`desynchronized: true`). On pen-up the stroke is committed, drawn onto paper, then wet is cleared — in that order. Animation is a function of time, `drawLive(ctx, scene, t)`, so a video frame matches the canvas.
 - **Paint:** stroke outlines are built once per stroke in world units and cached. Pans move the paper's pixels and draw only the newly exposed edges; zooms show a resampled frame and redraw crisp 150ms after the view settles. 2,000 strokes pan at 60fps on integrated graphics. Hairline chrome — selection, guides, port dots — is sized in screen px so it stays constant under zoom. Wires and chip borders are world units and scale with zoom.
 
 Dependencies: `react`, `react-dom`, `zustand`, `firebase`. `perfect-freehand` and `@excalidraw/laser-pointer` remain only for the frozen marketing engine.
@@ -268,12 +284,18 @@ Dependencies: `react`, `react-dom`, `zustand`, `firebase`. `perfect-freehand` an
 | `src/canvas/coords.ts` | Spaces, `toWorld`/`toScreen`, anchored zoom, zoom clamp |
 | `src/canvas/scene.ts` | Scene types, name and timestamps, `serializeScene`/`deserializeScene`, version check |
 | `src/canvas/export.ts` | Content bounds, PNG canvas, SVG and PDF |
-| `src/canvas/persist.ts` | IndexedDB library, thumbnails, legacy migration |
+| `src/canvas/persist.ts` | IndexedDB library, thumbnails, trash, legacy migration |
+| `src/canvas/quota.ts` | Free limit, most-recently-modified editable set |
+| `src/plan.ts`, `src/planModel.ts` | Firestore user doc, Pro until period end |
+| `src/ui/Dashboard.tsx` | Dashboard, plan, settings, paywall |
 | `src/share/` | Seal, upload, and the read-only viewer |
 | `src/canvas/ink.ts` | `PEN`, width model, dash runs, outline geometry |
 | `src/canvas/background.ts` | Background pattern as a world-anchored CSS tile |
 | `src/canvas/tilt.ts` | Tilt ↔ altitude conversion, dual read path |
 | `src/canvas/render.ts` | Geometry cache, `applyView`, paper and wet paints, chips and wires |
+| `src/canvas/motion.ts` | Path length, draw-on, flow offset, reveal order, path finding |
+| `src/canvas/live.ts` | Live session, `drawLive`, paper hide and dim |
+| `src/canvas/video.ts` | Replay video, one `drawLive(t)` frame at a time |
 | `src/canvas/chip.ts` | Chip layout and kind colours |
 | `src/canvas/route.ts` | Orthogonal routes, ports, path midpoint |
 | `src/canvas/catalog.ts` | Basic shapes and the library split of the component registry |
@@ -326,6 +348,7 @@ The mark is a cream infinity on Night with one accent particle on the upper-righ
 
 - Describe only what is in this file. Do not present the landing page's feature list as the app's.
 - No collaboration, teams, or cloud sync of drawings. A share link is an encrypted blob the server cannot read.
-- Google sign-in is required to open the canvas in production.
+- Google sign-in is required to upgrade, share, or delete an account. Local canvases open signed out.
+- The client never writes `plan` or `status`. A Free canvas limit is a client convention; share links are the server-enforced Pro feature.
 - drawLapse is not Excalidraw, not based on it, and not a tldraw fork.
 - Pre-release: no fake social proof.

@@ -1,10 +1,15 @@
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { createAutosave } from "./canvas/autosave";
 import { getScene, isInteracting, loadDoc, subscribeDoc } from "./canvas/doc";
 import { redo, undo } from "./canvas/history";
-import { ensureCanvas, saveCanvas, saveThumb, setOpenCanvas } from "./canvas/persist";
+import { ensureCanvas, listCanvases, saveCanvas, saveThumb, setOpenCanvas } from "./canvas/persist";
+import { isReadOnly } from "./canvas/quota";
+import { setReadOnly } from "./canvas/readOnly";
+import { isPro, subscribePlan } from "./plan";
+import { editorPath, parseEditorId } from "./routes";
 import { renderBounds } from "./canvas/export";
 import { emptyScene, SceneVersionError, STROKE_STYLES, warmEncoding } from "./canvas/scene";
+import { isReadOnlyCanvas, subscribeReadOnly } from "./canvas/readOnly";
 import { AccountSheet } from "./ui/AccountSheet";
 import { CanvasModal } from "./ui/CanvasModal";
 import { CanvasView } from "./ui/CanvasView";
@@ -48,6 +53,7 @@ function typing(t: EventTarget | null): boolean {
 
 export default function App() {
   const theme = useUI((s) => s.theme);
+  const readOnly = useSyncExternalStore(subscribeReadOnly, isReadOnlyCanvas);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
@@ -106,19 +112,33 @@ export default function App() {
       });
     const stopDoc = subscribeDoc((change) => {
       if (change === "load") warm();
-      else if (!blocked) autosave.change();
+      else if (!blocked && !isReadOnlyCanvas()) autosave.change();
       const panel = useUI.getState().panel;
       if (panel.kind === "properties" && !getScene().items.some((item) => item.id === panel.itemId)) {
         useUI.getState().dispatchPanel({ type: "clear" });
       }
     });
-    const preferred = location.pathname.match(/^\/canvas\/([A-Za-z0-9]+)$/)?.[1] ?? null;
+    const preferred = parseEditorId(location.pathname);
+    if (!preferred) {
+      location.replace("/");
+      return () => {
+        disposed = true;
+        stopDoc();
+      };
+    }
     ensureCanvas(preferred)
-      .then(({ id, scene }) => {
+      .then(async (opened) => {
         if (disposed) return;
+        if (!opened || opened.id !== preferred) {
+          location.replace("/");
+          return;
+        }
+        const { id, scene } = opened;
         canvasId = id;
         setOpenCanvas(id);
-        if (location.pathname !== `/canvas/${id}`) history.replaceState(null, "", `/canvas/${id}`);
+        if (location.pathname !== editorPath(id)) history.replaceState(null, "", editorPath(id));
+        const rows = await listCanvases();
+        setReadOnly(isReadOnly(id, rows, isPro()));
         loadDoc(scene);
       })
       .catch((err: unknown) => {
@@ -129,6 +149,7 @@ export default function App() {
 
     const onKey = (e: KeyboardEvent): void => {
       if (typing(e.target)) return;
+      if (isReadOnlyCanvas()) return;
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
       if (mod && key === "z") {
@@ -159,20 +180,26 @@ export default function App() {
       if (key === "l") toggleConnector();
     };
     window.addEventListener("keydown", onKey);
+    const stopPlan = subscribePlan(() => {
+      if (!canvasId) return;
+      void listCanvases().then((rows) => setReadOnly(isReadOnly(canvasId, rows, isPro())));
+    });
     return () => {
       disposed = true;
       stopDoc();
+      stopPlan();
+      setReadOnly(false);
       window.removeEventListener("keydown", onKey);
     };
   }, []);
 
   return (
-    <div className={styles.app}>
+    <div className={styles.app} data-readonly={readOnly || undefined}>
       <TopBar />
-      <Rail />
+      {readOnly ? null : <Rail />}
       <CanvasView />
-      <Panel />
-      <PenPopovers />
+      {readOnly ? null : <Panel />}
+      {readOnly ? null : <PenPopovers />}
       <CanvasModal />
       <AccountSheet />
     </div>

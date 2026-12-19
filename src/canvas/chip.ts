@@ -56,6 +56,15 @@ export function chipPalette(): ChipPalette {
   };
 }
 
+/** Theme colours for export, independent of the live UI theme. */
+export function chipPaletteFor(theme: "night" | "paper"): ChipPalette {
+  const kind = { ...KIND_FALLBACK };
+  if (theme === "paper") {
+    return { line: "#c9c4ba", ink: "#1e1e1e", muted: "#6f6b63", paper: "#f7f5f0", wire: "#5e5a54", wire2: "#8a8478", kind };
+  }
+  return { line: "#4a4741", ink: "#f0ece4", muted: "#a39e93", paper: "#1a1916", wire: "#a39e93", wire2: "#7d7870", kind };
+}
+
 export function hasDetail(node: Node): boolean {
   return node.detail.trim().length > 0;
 }

@@ -1,6 +1,7 @@
-import { createCheckoutOrder, verifyCheckoutPayment } from "./api";
+import { createCheckoutOrder, startSubscribe, verifyCheckoutPayment } from "./api";
 import { getIdToken } from "./auth";
 import { persistServerLicense, readServerLicense, type LicenseSnapshot } from "./license";
+import { setActivating } from "./plan";
 
 export const PRO_CHECKOUT_PAISE = 29900;
 
@@ -37,6 +38,50 @@ function loadCheckout(): Promise<void> {
     script.onload = () => resolve();
     script.onerror = () => reject(new Error("Could not load Razorpay"));
     document.head.appendChild(script);
+  });
+}
+
+/**
+ * Opens Razorpay subscription checkout. A successful client callback does not
+ * unlock Pro; the caller waits for the user doc after the webhook lands.
+ */
+export async function openProSubscription(): Promise<"paid" | "cancelled"> {
+  const token = await getIdToken();
+  if (!token) throw new Error("Sign in first.");
+  const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
+  if (!keyId) throw new Error("Razorpay is not configured.");
+  await loadCheckout();
+  const started = await startSubscribe(token);
+  if (!window.Razorpay) throw new Error("Razorpay Checkout is unavailable.");
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
+    try {
+      const checkout = new window.Razorpay!({
+        key: started.keyId || keyId,
+        subscription_id: started.subscriptionId,
+        name: "drawLapse",
+        description: "Pro · ₹299/month",
+        theme: { color: "#6965db" },
+        handler: () => {
+          setActivating(true);
+          finish(() => resolve("paid"));
+        },
+        modal: {
+          ondismiss: () => finish(() => resolve("cancelled")),
+        },
+      });
+      checkout.on("payment.failed", (response) => {
+        finish(() => reject(new Error(response.error?.description || "Payment failed.")));
+      });
+      checkout.open();
+    } catch (err) {
+      reject(err);
+    }
   });
 }
 

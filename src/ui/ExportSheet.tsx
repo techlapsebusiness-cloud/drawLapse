@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { renderBounds, sceneIsEmpty, scenePdf, sceneSvg } from "../canvas/export";
+import { prefersReducedMotion } from "../canvas/live";
+import { sceneVideo } from "../canvas/video";
 import { exportBasename, serializeScene, type Scene } from "../canvas/scene";
 import { useUI } from "./store";
+import { isPro } from "../plan";
 import styles from "./shell.module.css";
 
-type Format = "png" | "svg" | "pdf" | "json";
+type Format = "png" | "svg" | "pdf" | "webm" | "json";
 
-const FORMATS: Format[] = ["png", "svg", "pdf", "json"];
+const FORMATS: Format[] = ["png", "svg", "pdf", "webm", "json"];
 const SCALES = [1, 2, 3] as const;
 
 function ownedBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
@@ -39,6 +42,19 @@ export function ExportSheet({ scene, onClose }: { scene: Scene; onClose: () => v
     const ui = useUI.getState();
     const look = { theme: ui.theme, pattern: ui.bgPattern, gap: ui.bgGap, contrast: ui.bgContrast, transparent };
     try {
+      if ((format === "svg" || format === "pdf" || format === "webm") && !isPro()) {
+        setError(format === "webm" ? "Replay video is part of Pro." : "SVG and PDF are part of Pro.");
+        return;
+      }
+      if (format === "webm") {
+        void sceneVideo(scene, look, prefersReducedMotion())
+          .then((blob) => {
+            download(blob, filename);
+            onClose();
+          })
+          .catch((err: unknown) => setError(err instanceof Error ? err.message : "Export failed."));
+        return;
+      }
       if (format === "json") {
         download(new Blob([serializeScene(scene)], { type: "application/json" }), filename);
       } else if (format === "svg") {
@@ -85,11 +101,14 @@ export function ExportSheet({ scene, onClose }: { scene: Scene; onClose: () => v
         <div className={styles.exportLine}>
           <span className={styles.exportKey}>Format</span>
           <div className={styles.choiceRow} role="radiogroup" aria-label="Format">
-            {FORMATS.map((item) => (
-              <button key={item} type="button" className={styles.choice} aria-pressed={format === item} onClick={() => setFormat(item)}>
-                {item.toUpperCase()}
+            {FORMATS.map((item) => {
+              const locked = (item === "svg" || item === "pdf" || item === "webm") && !isPro();
+              return (
+              <button key={item} type="button" className={styles.choice} aria-pressed={format === item} aria-disabled={locked || undefined} onClick={() => { if (!locked) setFormat(item); }}>
+                {locked ? `${item.toUpperCase()} · Pro` : item.toUpperCase()}
               </button>
-            ))}
+              );
+            })}
           </div>
         </div>
         {format === "png" ? (

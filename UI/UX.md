@@ -72,7 +72,7 @@ Left to right: **menu** (Canvases, Account) · canvas name · **save caption** �
 
 - The save caption is IBM Plex Mono 11px in the muted color, with `role="status"`. It reads `Saved`, `Saving…`, `Unsaved`, `Save failed`, or `Not saving: newer file`; the last two turn orange-red (`#e5866b`). It is the only save feedback. There are no toasts.
 - Undo and Redo are disabled when their stacks are empty.
-- Play is visible but disabled (`aria-disabled="true"`, muted, 55% opacity). Its tooltip says what is coming. Export and Share open sheets. The snap control is only in canvas settings.
+- Play walks the finished diagram: nodes stay visible, connectors draw in flow order. Export and Share open sheets. The snap control is only in canvas settings.
 
 ## Rail
 

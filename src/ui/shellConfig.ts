@@ -27,5 +27,5 @@ export const COMING = {
   snap: "Snap — coming soon",
   export: "Export — coming soon: SVG, PNG and PDF of the page",
   share: "Share — coming soon",
-  play: "Play — coming soon: replay strokes in the order they were drawn",
+  play: "Play the diagram",
 } as const;

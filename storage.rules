@@ -3,7 +3,9 @@ service firebase.storage {
   match /b/{bucket}/o {
     match /shares/{id} {
       allow read: if true;
-      allow create: if request.auth != null && request.resource.size < 20 * 1024 * 1024;
+      allow create: if request.auth != null
+        && request.resource.size < 20 * 1024 * 1024
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.plan == 'pro';
       allow update, delete: if false;
     }
   }

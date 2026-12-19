@@ -8,18 +8,12 @@ import { renameSharesForCanvas } from "../share/cloud";
 import { ExportSheet } from "./ExportSheet";
 import { Icon } from "./Icon";
 import { ShareSheet } from "./ShareSheet";
-import { COMING, SAVE_LABEL } from "./shellConfig";
+import { SAVE_LABEL } from "./shellConfig";
 import { useUI } from "./store";
+import { isReadOnlyCanvas, subscribeReadOnly } from "../canvas/readOnly";
+import { liveSession, startReplay, stopLive, subscribeLive } from "../canvas/live";
+import { isPro, subscribePlan } from "../plan";
 import styles from "./shell.module.css";
-
-function Coming({ label, title, icon, showLabel }: { label: string; title: string; icon: Parameters<typeof Icon>[0]["name"]; showLabel?: boolean }) {
-  return (
-    <button type="button" className={styles.btn} aria-disabled="true" aria-label={label} title={title}>
-      <Icon name={icon} />
-      {showLabel ? <span className={styles.label}>{label}</span> : null}
-    </button>
-  );
-}
 
 function AppMenu() {
   const open = useUI((s) => s.menuOpen);
@@ -50,7 +44,7 @@ function AppMenu() {
       </button>
       {open ? (
         <div className={styles.menu} role="menu">
-          <a role="menuitem" className={`${styles.btn} ${styles.menuItem}`} href="/canvases">
+          <a role="menuitem" className={`${styles.btn} ${styles.menuItem}`} href="/">
             Canvases
           </a>
           <button type="button" role="menuitem" className={`${styles.btn} ${styles.menuItem}`} onClick={() => openAccount(true)}>
@@ -94,9 +88,10 @@ function CanvasTitle() {
     return () => window.removeEventListener("keydown", onKey);
   }, [editing]);
 
+  const readOnly = useSyncExternalStore(subscribeReadOnly, isReadOnlyCanvas);
   if (!editing) {
     return (
-      <button type="button" className={styles.nameBtn} onClick={() => { setDraft(name); setEditing(true); }}>
+      <button type="button" className={styles.nameBtn} disabled={readOnly} onClick={() => { if (!readOnly) { setDraft(name); setEditing(true); } }}>
         {name}
       </button>
     );
@@ -133,6 +128,9 @@ export function TopBar() {
   const [shareOpen, setShareOpen] = useState(false);
   const id = useSyncExternalStore(subscribeOpenCanvas, openCanvasId);
   const empty = useSyncExternalStore(subscribeDoc, () => sceneIsEmpty(getScene()));
+  const readOnly = useSyncExternalStore(subscribeReadOnly, isReadOnlyCanvas);
+  const pro = useSyncExternalStore(subscribePlan, isPro);
+  const playing = useSyncExternalStore(subscribeLive, () => liveSession().kind === "replay");
 
   return (
     <header className={styles.top}>
@@ -141,10 +139,11 @@ export function TopBar() {
       <span className={styles.saved} data-state={saveState} role="status">
         {SAVE_LABEL[saveState]}
       </span>
-      <button type="button" className={styles.btn} aria-label="Undo" title="Undo (⌘Z)" disabled={!undoable} onClick={() => undo()}>
+      {readOnly ? <span className={styles.saved}>Read only</span> : null}
+      <button type="button" className={styles.btn} aria-label="Undo" title="Undo (⌘Z)" disabled={!undoable || readOnly} onClick={() => undo()}>
         <Icon name="undo" />
       </button>
-      <button type="button" className={styles.btn} aria-label="Redo" title="Redo (⇧⌘Z)" disabled={!redoable} onClick={() => redo()}>
+      <button type="button" className={styles.btn} aria-label="Redo" title="Redo (⇧⌘Z)" disabled={!redoable || readOnly} onClick={() => redo()}>
         <Icon name="redo" />
       </button>
       <span className={styles.spacer} />
@@ -165,17 +164,32 @@ export function TopBar() {
       <button
         type="button"
         className={styles.btn}
-        aria-label="Share"
-        aria-disabled={empty || undefined}
-        title={empty ? "Nothing to share yet" : undefined}
+        aria-label={pro ? "Share" : "Share · Pro"}
+        aria-disabled={empty || !pro || undefined}
+        title={empty ? "Nothing to share yet" : !pro ? "Share · Pro" : undefined}
         onClick={() => {
-          if (!empty && id) setShareOpen(true);
+          if (!empty && id && pro) setShareOpen(true);
         }}
       >
         <Icon name="share" />
-        <span className={styles.label}>Share</span>
+        <span className={styles.label}>{pro ? "Share" : "Share · Pro"}</span>
       </button>
-      <Coming label="Play" title={COMING.play} icon="play" showLabel />
+      <button
+        type="button"
+        className={styles.btn}
+        aria-label={playing ? "Stop" : "Play"}
+        aria-pressed={playing}
+        aria-disabled={empty || undefined}
+        title={empty ? "Nothing to play yet" : playing ? "Stop" : "Play the diagram"}
+        onClick={() => {
+          if (empty) return;
+          if (playing) stopLive();
+          else startReplay();
+        }}
+      >
+        <Icon name="play" />
+        <span className={styles.label}>{playing ? "Stop" : "Play"}</span>
+      </button>
       {exportOpen ? <ExportSheet scene={getScene()} onClose={() => setExportOpen(false)} /> : null}
       {shareOpen && id ? <ShareSheet canvasId={id} scene={getScene()} onClose={() => setShareOpen(false)} /> : null}
     </header>

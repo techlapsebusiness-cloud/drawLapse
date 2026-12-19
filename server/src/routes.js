@@ -5,6 +5,7 @@ import rateLimit from "express-rate-limit";
 import { config } from "./config.js";
 import { query, queryOne } from "./db.js";
 import { verifyIdToken } from "./firebase.js";
+import { deleteUserPlan, revokeOwnerShares, writeUserPayment, writeUserPlan } from "./planDoc.js";
 import {
   licenseFromSubscription,
   mysqlDate,
@@ -167,6 +168,7 @@ async function applyRazorpaySubscription(entity, extra = {}) {
     cancel_at_period_end: entity.status === "cancelled" ? 1 : extra.cancel_at_period_end,
     source: "razorpay",
   });
+  await writeUserPlan(user.firebase_uid, user.id);
   return user;
 }
 
@@ -183,6 +185,7 @@ export function mountRoutes(app) {
         email: decoded.email || "",
         name: decoded.name || "",
       });
+      await writeUserPlan(decoded.uid, user.id);
       res.json(await sessionPayload(user));
     } catch (err) {
       sendError(res, err);
@@ -191,6 +194,7 @@ export function mountRoutes(app) {
 
   app.get("/v1/me", requireUser, async (req, res) => {
     try {
+      await writeUserPlan(req.account.firebase_uid, req.account.id);
       res.json(await sessionPayload(req.account));
     } catch (err) {
       sendError(res, err);
@@ -347,6 +351,7 @@ export function mountRoutes(app) {
         status: sub.status === "active" ? "cancelled" : sub.status,
         cancel_at_period_end: 1,
       });
+      await writeUserPlan(req.account.firebase_uid, req.account.id);
       res.json({ license: licenseFromSubscription(next) });
     } catch (err) {
       sendError(res, err);
@@ -363,6 +368,10 @@ export function mountRoutes(app) {
           /* still anonymize */
         }
       }
+      await revokeOwnerShares(req.account.firebase_uid);
+      await deleteUserPlan(req.account.firebase_uid);
+      await revokeOwnerShares(req.account.firebase_uid);
+      await deleteUserPlan(req.account.firebase_uid);
       await anonymizeUser(req.account.id);
       res.json({ ok: true });
     } catch (err) {
@@ -406,8 +415,12 @@ export function mountRoutes(app) {
           status: "captured",
           eventId,
         });
+        await writeUserPlan(user.firebase_uid, user.id);
+        await writeUserPayment(user.firebase_uid, { id: payEntity.id, amount: payEntity.amount, currency: payEntity.currency, status: "captured" });
       } else if (event.event === "payment.failed" && user && payEntity) {
         await saveSubscription(user.id, { status: "past_due" });
+        await writeUserPlan(user.firebase_uid, user.id);
+        await writeUserPayment(user.firebase_uid, { id: payEntity.id, amount: payEntity.amount, currency: payEntity.currency, status: "failed" });
         await recordPayment({
           userId: user.id,
           paymentId: payEntity.id,
@@ -419,6 +432,7 @@ export function mountRoutes(app) {
         });
       } else if (event.event === "subscription.cancelled" && user) {
         await saveSubscription(user.id, { status: "cancelled", cancel_at_period_end: 1 });
+        await writeUserPlan(user.firebase_uid, user.id);
       }
       res.json({ ok: true });
     } catch (err) {

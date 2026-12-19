@@ -3,6 +3,8 @@ import { connectPhase, startConnect, subscribeConnect } from "../canvas/connectM
 import { toScreen, worldPt } from "../canvas/coords";
 import { alignSelection, deleteSelection, duplicateSelection, selectedEdge, setEdgeStyle } from "../canvas/diagramAct";
 import { diagramChrome, diagramSelection, subscribeDiagram } from "../canvas/diagramSel";
+import { liveSession, startPath, stopLive, subscribeLive } from "../canvas/live";
+import { findPath } from "../canvas/motion";
 import { getScene, subscribeDoc } from "../canvas/doc";
 import { editorSession, openEditor, openLabelEditor, subscribeEditor } from "../canvas/editor";
 import { pathMidpoint, routeNodes } from "../canvas/route";
@@ -37,6 +39,7 @@ export function DiagramBar() {
   const linking = useSyncExternalStore(subscribeConnect, connectPhase);
   const viewport = useSyncExternalStore(subscribeDoc, () => getScene().viewport);
   const items = useSyncExternalStore(subscribeDoc, () => getScene().items);
+  const tracing = useSyncExternalStore(subscribeLive, () => liveSession().kind === "path");
   useSyncExternalStore(subscribeDoc, () => getScene().updatedAt);
   const bar = useRef<HTMLDivElement>(null);
   const [nudge, setNudge] = useState({ x: 0, y: 0 });
@@ -161,6 +164,20 @@ export function DiagramBar() {
       )}
       {kind === "many" && (
         <>
+          {selection.nodes.length === 2 ? (
+            <button
+              type="button"
+              className={styles.btn}
+              aria-pressed={tracing}
+              disabled={!findPath(items, selection.nodes[0]!, selection.nodes[1]!)}
+              onClick={() => {
+                if (tracing) stopLive();
+                else startPath(selection.nodes[0]!, selection.nodes[1]!);
+              }}
+            >
+              Trace
+            </button>
+          ) : null}
           <button type="button" className={styles.btn} onClick={() => alignSelection()}>
             Align
           </button>

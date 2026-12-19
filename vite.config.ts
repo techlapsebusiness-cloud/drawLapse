@@ -15,11 +15,19 @@ function rewriteAppRoutes(req: { url?: string }): void {
   const qIndex = req.url.indexOf("?");
   const pathname = qIndex === -1 ? req.url : req.url.slice(0, qIndex);
   const query = qIndex === -1 ? "" : req.url.slice(qIndex);
-  if (pathname === "/") {
+  if (pathname === "/landing" || pathname === "/landing/") {
     req.url = `/landing.html${query}`;
     return;
   }
-  if (pathname === "/canvas" || pathname === "/canvas/" || /^\/canvas\/[A-Za-z0-9]+$/.test(pathname) || pathname === "/canvases" || pathname === "/canvases/") {
+  if (
+    pathname === "/" ||
+    pathname === "/canvas" ||
+    pathname === "/canvas/" ||
+    /^\/canvas\/[A-Za-z0-9]+$/.test(pathname) ||
+    pathname === "/canvases" ||
+    pathname === "/canvases/" ||
+    /^\/c\/[A-Za-z0-9]+$/.test(pathname)
+  ) {
     req.url = `/index.html${query}`;
     return;
   }

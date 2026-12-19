@@ -4,6 +4,7 @@ import { getScene, subscribeDoc } from "../canvas/doc";
 import { THEME_INK } from "./settings";
 import { setInkSwap } from "../canvas/render";
 import { bindCanvas, type CanvasHandle } from "../canvas/surface";
+import { isReadOnlyCanvas, subscribeReadOnly } from "../canvas/readOnly";
 import { Icon } from "./Icon";
 import { DiagramBar } from "./DiagramBar";
 import { NodeEditor } from "./NodeEditor";
@@ -19,21 +20,25 @@ const selectedId = (): string | null => {
 export function CanvasView() {
   const hostRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLCanvasElement>(null);
+  const liveRef = useRef<HTMLCanvasElement>(null);
   const wetRef = useRef<HTMLCanvasElement>(null);
   const handleRef = useRef<CanvasHandle | null>(null);
   const tool = useUI((s) => s.tool);
   const panel = useUI((s) => s.panel);
   const theme = useUI((s) => s.theme);
   const zoom = useSyncExternalStore(subscribeDoc, () => getScene().viewport.zoom);
+  const readOnly = useSyncExternalStore(subscribeReadOnly, isReadOnlyCanvas);
 
   useEffect(() => {
     const host = hostRef.current;
     const paper = paperRef.current;
+    const live = liveRef.current;
     const wet = wetRef.current;
-    if (!host || !paper || !wet) return;
+    if (!host || !paper || !live || !wet) return;
     const handle = bindCanvas({
       host,
       paper,
+      live,
       wet,
       getTool: () => useUI.getState().tool,
       getSelectedId: selectedId,
@@ -46,6 +51,7 @@ export function CanvasView() {
       clearArmed: () => useUI.getState().arm(null),
       onSelect: (id) => useUI.getState().dispatchPanel(id ? { type: "select", itemId: id } : { type: "stroke" }),
       onRemoved: (itemIds) => useUI.getState().dispatchPanel({ type: "removed", itemIds }),
+      getReadOnly: isReadOnlyCanvas,
     });
     handleRef.current = handle;
     return () => {
@@ -89,10 +95,11 @@ export function CanvasView() {
   return (
     <div ref={hostRef} className={styles.canvas} data-tool={tool} data-canvas="" tabIndex={-1}>
       <canvas ref={paperRef} data-layer="paper" />
+      <canvas ref={liveRef} data-layer="live" />
       <canvas ref={wetRef} data-layer="wet" />
-      <DiagramBar />
-      <NodeEditor />
-      <QuickAdd host={hostRef} onPlace={(id) => handleRef.current?.placeQuickAdd(id)} onCancel={() => handleRef.current?.cancelQuickAdd()} />
+      {readOnly ? null : <DiagramBar />}
+      {readOnly ? null : <NodeEditor />}
+      {readOnly ? null : <QuickAdd host={hostRef} onPlace={(id) => handleRef.current?.placeQuickAdd(id)} onCancel={() => handleRef.current?.cancelQuickAdd()} />}
       <div className={styles.zoom}>
         <button type="button" className={styles.btn} aria-label="Zoom out" onClick={() => handleRef.current?.zoomStep(-1)}>
           <Icon name="zoomOut" />

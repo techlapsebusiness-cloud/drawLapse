@@ -140,7 +140,7 @@ export function Viewer() {
     if (!scene) return;
     const now = Date.now();
     void createCanvas({ ...scene, createdAt: now, updatedAt: now }).then((id) => {
-      location.assign(`/canvas/${id}`);
+      location.assign(`/c/${id}`);
     });
   };
 

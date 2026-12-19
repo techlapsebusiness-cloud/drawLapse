@@ -8,10 +8,27 @@ service cloud.firestore {
       return resource.data.revoked == false
         && (resource.data.expiresAt == null || resource.data.expiresAt > request.time);
     }
+    function ownerPlan() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function ownerIsPro() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && ownerPlan().plan == 'pro'
+        && (ownerPlan().currentPeriodEnd == null || ownerPlan().currentPeriodEnd > request.time);
+    }
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update, delete: if false;
+      match /payments/{id} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow write: if false;
+      }
+    }
     match /shares/{id} {
       allow get: if alive();
       allow list: if request.auth != null && resource.data.ownerUid == request.auth.uid;
-      allow create: if request.auth != null
+      allow create: if ownerIsPro()
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.revoked == false
         && request.resource.data.id == id

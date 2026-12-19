@@ -7,7 +7,9 @@ import { commit } from "./history";
 import { DROP_PX } from "./ink";
 import { discardsTouchGesture, singleTouch, type PalmView } from "./palm";
 import { chipPalette } from "./chip";
-import { applyView, clearCanvas, drawConnectOutline, drawGuides, drawItem, drawMarquee, drawPorts, drawRoute, paintPaper, paintRegion, paintWet, strokeBox, type Pen } from "./render";
+import { applyView, clearCanvas, drawConnectOutline, drawGuides, drawItem, drawMarquee, drawPorts, drawRoute, nodesById, paintPaper, paintRegion, paintWet, strokeBox, type Pen } from "./render";
+import { liveHasWork, liveSession, liveTime, paintLive, paperMotion, prefersReducedMotion, stopLive, subscribeLive, type LiveView } from "./live";
+import { replayDuration } from "./motion";
 import { cancelConnect, connectPhase, subscribeConnect, takeConnectTap } from "./connectMode";
 import { deleteSelection, nudgeSelection } from "./diagramAct";
 import { diagramSelection, setDiagramChrome, setDiagramSelection, subscribeDiagram } from "./diagramSel";
@@ -17,7 +19,7 @@ import { getQuickAdd, setQuickAdd } from "./quickAdd";
 import { PORT_HIT, portPoint, routeNodes, topmostPort, type Side } from "./route";
 import { movedPast, nodesTouching, rectBetween, selectionAfterClick, selectionAfterMarquee, snapMove, type Guide, type Rect } from "./select";
 import { isDoubleTap, recordTap, type LastTap } from "./tap";
-import { strokePt, type Edge, type Item, type Node, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
+import { NODE_H, NODE_W, strokePt, type Edge, type Item, type Node, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
 import { readAltitude } from "./tilt";
 import { closePicker, guardPointerDown, isPickerOpen } from "../ui/floatGuard";
 
@@ -40,6 +42,7 @@ function newId(): string {
 export type CanvasOptions = {
   host: HTMLElement;
   paper: HTMLCanvasElement;
+  live: HTMLCanvasElement;
   wet: HTMLCanvasElement;
   getTool: () => CanvasTool;
   getSelectedId: () => string | null;
@@ -52,6 +55,8 @@ export type CanvasOptions = {
   clearArmed: () => void;
   onSelect: (id: string | null) => void;
   onRemoved: (ids: string[]) => void;
+  /** Over-limit canvases pan and zoom, and do not edit. */
+  getReadOnly?: () => boolean;
 };
 
 export type CanvasHandle = {
@@ -109,10 +114,11 @@ type PointerLike = {
 };
 
 export function bindCanvas(o: CanvasOptions): CanvasHandle {
-  const { host, paper, wet } = o;
+  const { host, paper, live, wet } = o;
   const paperCtx = paper.getContext("2d");
+  const liveCtx = live.getContext("2d");
   const wetCtx = wet.getContext("2d", { desynchronized: true });
-  if (!paperCtx || !wetCtx) throw new Error("2D canvas unavailable");
+  if (!paperCtx || !liveCtx || !wetCtx) throw new Error("2D canvas unavailable");
 
   let dpr = 1;
   let cssW = 0;
@@ -163,9 +169,14 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
   /** Fine pointers reveal the node under the cursor. A coarse pointer reveals the selection. */
   let hoverId: string | null = null;
   let portCoarse = false;
+  /** Items lifted off paper for the current wire or node drag. Paper stays still; live redraws these. */
+  let motionHide: Set<string> | null = null;
+  let motionFrame = 0;
+  let motionAt: ScreenPt | null = null;
   /** Last completed node tap. A second tap on the same id within 320ms opens the editor. */
   let lastTap: LastTap = null;
   const nodeSet = (): ReadonlySet<string> => new Set(nodeIds);
+  let kickLive = (): void => {};
 
   const selectedStroke = (): Stroke | null => {
     const id = o.getSelectedId();
@@ -176,6 +187,75 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
   const visibleItems = (): Item[] => {
     const items = getScene().items;
     return hidden.size ? items.filter((i) => !hidden.has(i)) : items;
+  };
+
+  const currentLive = (now = performance.now()): LiveView => ({
+    session: liveSession(),
+    selectedEdge: edgeId,
+    reduced: prefersReducedMotion(),
+    now,
+  });
+
+  const sceneMotion = () => {
+    const base = paperMotion(visibleItems(), currentLive());
+    if (!motionHide || motionHide.size === 0) return base;
+    const hide = new Set(base.hide);
+    for (const id of motionHide) hide.add(id);
+    return { hide, keep: base.keep, underlay: base.underlay };
+  };
+
+  const connectAim = () => {
+    const g = gesture;
+    if (g.kind !== "connect") return null;
+    const from = getScene().items.find((entry) => entry.id === g.fromId);
+    if (from?.type !== "node") return null;
+    const v = getScene().viewport;
+    const radius = (g.touch ? PORT_HIT.coarse : PORT_HIT.fine) / v.zoom;
+    const port = topmostPort(getScene().items, g.at, radius);
+    const aimed = port && port.id !== from.id ? getScene().items.find((entry) => entry.id === port.id) : pickSelectable(getScene().items, g.at, ERASER_PX / v.zoom);
+    if (aimed?.type === "node" && aimed.id !== from.id) {
+      return {
+        points: routeNodes(from, aimed, g.side, port && port.id === aimed.id ? port.side : null),
+        target: aimed,
+        snapped: true,
+      };
+    }
+    return { points: [portPoint(from, g.side), g.at], target: null, snapped: false };
+  };
+
+  const paintMotionLayer = (): void => {
+    const aim = connectAim();
+    if ((!motionHide || motionHide.size === 0) && !aim) return;
+    const items = visibleItems();
+    const v = getScene().viewport;
+    const nodes = nodesById(items);
+    const palette = chipPalette();
+    applyView(liveCtx, v, dpr);
+    if (motionHide) {
+      for (const item of items) {
+        if (!motionHide.has(item.id)) continue;
+        drawItem(liveCtx, item, nodes, palette);
+      }
+      liveCtx.save();
+      liveCtx.strokeStyle = "#6965db";
+      liveCtx.lineWidth = 1.5 / v.zoom;
+      liveCtx.setLineDash([4 / v.zoom, 3 / v.zoom]);
+      for (const item of items) {
+        if (item.type !== "node" || !motionHide.has(item.id) || !nodeIds.includes(item.id)) continue;
+        const pad = 4 / v.zoom;
+        liveCtx.strokeRect(item.x - pad, item.y - pad, NODE_W + pad * 2, NODE_H + pad * 2);
+      }
+      liveCtx.restore();
+    }
+    if (aim) {
+      if (aim.target) drawConnectOutline(liveCtx, aim.target, v.zoom);
+      drawRoute(liveCtx, aim.points, palette.wire, 1.5, !aim.snapped);
+    }
+  };
+
+  const paintLiveNow = (now = performance.now()): void => {
+    paintLive(liveCtx, { ...getScene(), items: visibleItems() }, dpr, currentLive(now));
+    paintMotionLayer();
   };
 
   const paintPaperNow = (): void => {
@@ -189,10 +269,13 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       selectedStroke(),
       nodeSet(),
       edgeId,
+      sceneMotion(),
     );
     paintDiagram(paperCtx);
     painted = v;
     window.clearTimeout(settleTimer);
+    paintLiveNow();
+    kickLive();
   };
 
   /** Repaints a device-pixel rect of the paper at the painted viewport. */
@@ -200,7 +283,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     if (!painted || x1 <= x0 || y1 <= y0) return;
     const k = painted.zoom * dpr;
     const region = { minX: painted.x + x0 / k, minY: painted.y + y0 / k, maxX: painted.x + x1 / k, maxY: painted.y + y1 / k };
-    paintRegion(paperCtx, visibleItems(), painted, dpr, region, selectedStroke(), nodeSet(), edgeId);
+    paintRegion(paperCtx, visibleItems(), painted, dpr, region, selectedStroke(), nodeSet(), edgeId, sceneMotion());
   };
 
   /**
@@ -241,6 +324,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     paintDeviceRect(cx0, cy1 - 1, cx1, H);
     window.clearTimeout(settleTimer);
     if (!exact) settleTimer = window.setTimeout(schedulePaper, SETTLE_MS);
+    paintLiveNow();
   };
 
   const flushPaper = (): void => {
@@ -273,35 +357,18 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     return item?.type === "node" ? [{ node: item, coarse: false }] : [];
   };
 
-  const connectPreview = () => {
-    const g = gesture;
-    if (g.kind !== "connect") return null;
-    const from = getScene().items.find((entry) => entry.id === g.fromId);
-    if (from?.type !== "node") return null;
-    const v = getScene().viewport;
-    const radius = (g.touch ? PORT_HIT.coarse : PORT_HIT.fine) / v.zoom;
-    const port = topmostPort(getScene().items, g.at, radius);
-    const aimed = port && port.id !== from.id ? getScene().items.find((entry) => entry.id === port.id) : pickSelectable(getScene().items, g.at, ERASER_PX / v.zoom);
-    if (aimed?.type === "node" && aimed.id !== from.id) {
-      return routeNodes(from, aimed, g.side, port && port.id === aimed.id ? port.side : null);
-    }
-    return [portPoint(from, g.side), g.at];
-  };
-
-  /** Ports, the wire being dragged, the marquee, and alignment guides. Drawn above the scene. */
+  /** Ports, the marquee, and alignment guides. Drawn above the scene. The in-progress wire lives on the live layer. */
   const paintDiagram = (ctx: CanvasRenderingContext2D): void => {
     const ports = portNodes();
-    const preview = connectPreview();
     const marquee = gesture.kind === "select" ? gesture.box : null;
     const fromId = connectPhase()?.from ?? null;
     const source = fromId ? getScene().items.find((entry) => entry.id === fromId) : undefined;
     const outline = source?.type === "node" ? source : null;
-    if (ports.length === 0 && !preview && !marquee && moveGuides.length === 0 && !outline) return;
+    if (ports.length === 0 && !marquee && moveGuides.length === 0 && !outline) return;
     const v = getScene().viewport;
     const palette = chipPalette();
     applyView(ctx, v, dpr);
     for (const port of ports) drawPorts(ctx, port.node, v.zoom, port.coarse, palette);
-    if (preview) drawRoute(ctx, preview, palette.wire, 1.5);
     if (marquee) drawMarquee(ctx, marquee, v.zoom);
     if (moveGuides.length > 0) drawGuides(ctx, moveGuides, v, cssW, cssH);
     if (outline) drawConnectOutline(ctx, outline, v.zoom);
@@ -338,12 +405,38 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     dpr = window.devicePixelRatio || 1;
     cssW = Math.max(1, Math.round(rect.width));
     cssH = Math.max(1, Math.round(rect.height));
-    for (const canvas of [paper, wet]) {
+    for (const canvas of [paper, live, wet]) {
       canvas.width = Math.round(cssW * dpr);
       canvas.height = Math.round(cssH * dpr);
     }
     paintPaperNow();
     paintWetNow();
+  };
+
+  let liveFrame = 0;
+  let motionStamp = "";
+  const stampMotion = (view: LiveView): string => {
+    const motion = sceneMotion();
+    return `${view.session.kind}|${[...motion.hide].join(",")}|${motion.keep ? [...motion.keep].join(",") : ""}|${[...motion.underlay].join(",")}`;
+  };
+  const tickLive = (now: number): void => {
+    liveFrame = 0;
+    const view = currentLive(now);
+    if (view.session.kind === "replay" && liveTime(view) >= replayDuration(visibleItems())) {
+      stopLive();
+      return;
+    }
+    const stamp = stampMotion(view);
+    if (stamp !== motionStamp) {
+      motionStamp = stamp;
+      schedulePaper();
+    } else {
+      paintLiveNow(now);
+    }
+    if (liveHasWork(view, visibleItems())) liveFrame = requestAnimationFrame(tickLive);
+  };
+  kickLive = (): void => {
+    if (!liveFrame) liveFrame = requestAnimationFrame(tickLive);
   };
 
   const pressureOf = (e: PointerLike): number => {
@@ -365,6 +458,86 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     }
   };
 
+  const attachedIds = (ids: ReadonlySet<string>): Set<string> => {
+    const hide = new Set(ids);
+    for (const item of getScene().items) {
+      if (item.type === "edge" && (ids.has(item.from) || ids.has(item.to))) hide.add(item.id);
+    }
+    return hide;
+  };
+
+  const liftMotion = (ids: Set<string>): void => {
+    motionHide = ids;
+    paintPaperNow();
+  };
+
+  const dropMotion = (): void => {
+    if (motionFrame) {
+      cancelAnimationFrame(motionFrame);
+      motionFrame = 0;
+    }
+    motionAt = null;
+    if (!motionHide) return;
+    motionHide = null;
+    paintPaperNow();
+  };
+
+  const applyMotion = (s: ScreenPt): void => {
+    const g = gesture;
+    if (g.kind === "connect") {
+      g.at = toWorld(s, getScene().viewport);
+      paintLiveNow();
+      paintWetNow();
+      return;
+    }
+    if (g.kind !== "select") return;
+    if (!g.moved && movedPast(s.x - g.origin.x, s.y - g.origin.y)) g.moved = true;
+    if (!g.moved) return;
+    if (g.targetKind === "empty") {
+      g.box = rectBetween(g.world, toWorld(s, getScene().viewport));
+      paintWetNow();
+      return;
+    }
+    if (g.targetKind !== "node" || !g.target) return;
+    if (!g.dragging) {
+      if (!nodeIds.includes(g.target)) nodeIds = eShiftDrag ? [...nodeIds, g.target] : [g.target];
+      edgeId = null;
+      publishSel();
+      const origins = nodeIds.flatMap((id) => {
+        const item = getScene().items.find((entry) => entry.id === id);
+        return item?.type === "node" ? [{ id, x: item.x, y: item.y }] : [];
+      });
+      const lead = origins.filter((origin) => origin.id === g.target);
+      g.origins = [...lead, ...origins.filter((origin) => origin.id !== g.target)];
+      g.dragging = true;
+      liftMotion(attachedIds(new Set(g.origins.map((origin) => origin.id))));
+    }
+    dragSelection(g, s);
+    paintLiveNow();
+    paintWetNow();
+  };
+
+  let eShiftDrag = false;
+
+  const scheduleMotion = (s: ScreenPt, shift: boolean): void => {
+    motionAt = s;
+    eShiftDrag = shift;
+    if (motionFrame) return;
+    motionFrame = requestAnimationFrame(() => {
+      motionFrame = 0;
+      if (motionAt) applyMotion(motionAt);
+    });
+  };
+
+  const flushMotion = (): void => {
+    if (motionFrame) {
+      cancelAnimationFrame(motionFrame);
+      motionFrame = 0;
+    }
+    if (motionAt) applyMotion(motionAt);
+    motionAt = null;
+  };
+
   /** Drops the in-progress gesture. Nothing is committed, so a palm stroke never reaches undo. */
   const cancelGesture = (): void => {
     cancelWet();
@@ -372,8 +545,11 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       for (const item of gesture.hits) hidden.delete(item);
       schedulePaper();
     }
+    if (gesture.kind === "select" && gesture.dragging && gesture.origins) restoreOrigins(gesture.origins);
+    dropMotion();
     gesture = { kind: "idle" };
     clearCanvas(wetCtx);
+    paintLiveNow();
   };
 
   const palmNow = (): PalmView => ({
@@ -518,10 +694,10 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     if (gesture.kind !== "idle") return;
     e.preventDefault();
     capture(e);
-    const tool: CanvasTool = spaceDown ? "pan" : o.getTool();
+    const tool: CanvasTool = o.getReadOnly?.() ? "pan" : spaceDown ? "pan" : o.getTool();
     const v = getScene().viewport;
-    if (connectPhase() && tool !== "select") cancelConnect();
-    if (tool === "select" && connectPhase()) {
+    if (connectPhase() && tool === "pan") cancelConnect();
+    if (tool !== "pan" && connectPhase()) {
       const w = toWorld(s, v);
       const hit = pickSelectable(getScene().items, w, ERASER_PX / v.zoom);
       lastTap = null;
@@ -564,6 +740,12 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       if (port) {
         lastTap = null;
         gesture = { kind: "connect", id: e.pointerId, touch, fromId: port.id, side: port.side, at: w };
+        const edges = new Set<string>();
+        for (const item of getScene().items) {
+          if (item.type === "edge" && (item.from === port.id || item.to === port.id)) edges.add(item.id);
+        }
+        liftMotion(edges);
+        paintLiveNow();
         paintWetNow();
         return;
       }
@@ -629,8 +811,6 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
         item.y = at.y + snap.dy;
       }
     });
-    schedulePaper();
-    paintWetNow();
   };
 
   const commitSelect = (g: Extract<Gesture, { kind: "select" }>, e: PointerEvent): void => {
@@ -689,8 +869,6 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     if (editorSession()) {
       commitEditor();
       schedulePaper();
-      e.preventDefault();
-      return;
     }
     const armed = o.getArmed();
     if (armed) {
@@ -798,33 +976,8 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       const s = local(e);
       setViewport(panBy(getScene().viewport, s.x - g.last.x, s.y - g.last.y));
       g.last = s;
-    } else if (g.kind === "select") {
-      const s = local(e);
-      if (!g.moved && movedPast(s.x - g.origin.x, s.y - g.origin.y)) g.moved = true;
-      if (!g.moved) return;
-      if (g.targetKind === "empty") {
-        g.box = rectBetween(g.world, toWorld(s, getScene().viewport));
-        paintWetNow();
-        return;
-      }
-      if (g.targetKind !== "node" || !g.target) return;
-      if (!g.dragging) {
-        if (!nodeIds.includes(g.target)) nodeIds = e.shiftKey ? [...nodeIds, g.target] : [g.target];
-        edgeId = null;
-        publishSel();
-        const origins = nodeIds.flatMap((id) => {
-          const item = getScene().items.find((entry) => entry.id === id);
-          return item?.type === "node" ? [{ id, x: item.x, y: item.y }] : [];
-        });
-        const lead = origins.filter((origin) => origin.id === g.target);
-        g.origins = [...lead, ...origins.filter((origin) => origin.id !== g.target)];
-        g.dragging = true;
-      }
-      dragSelection(g, s);
-    } else if (g.kind === "connect") {
-      g.at = toWorld(local(e), getScene().viewport);
-      schedulePaper();
-      paintWetNow();
+    } else if (g.kind === "select" || g.kind === "connect") {
+      scheduleMotion(local(e), e.shiftKey);
     }
   };
 
@@ -843,6 +996,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     if (pinch?.ids.includes(e.pointerId)) pinch = null;
     const g = gesture;
     if (g.kind === "idle" || g.id !== e.pointerId) return;
+    if (g.kind === "select" || g.kind === "connect") flushMotion();
     gesture = { kind: "idle" };
     if (g.kind === "draw") {
       const s = local(e);
@@ -861,6 +1015,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       else if (e.type !== "pointercancel") commitSelect(g, e);
       else lastTap = null;
       moveGuides = [];
+      dropMotion();
       paintWetNow();
     } else if (g.kind === "connect") {
       if (e.type !== "pointercancel") {
@@ -880,14 +1035,18 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
             style: "sync",
             label: "",
           };
+          motionHide = null;
           commit({ kind: "add", entries: [{ item: edge, index: getScene().items.length }] });
         } else if (!aimed) {
           setQuickAdd({ x: at.x, y: at.y, fromId: g.fromId, fromSide: g.side });
-          schedulePaper();
+          dropMotion();
         } else {
-          schedulePaper();
+          dropMotion();
         }
+      } else {
+        dropMotion();
       }
+      paintLiveNow();
       paintWetNow();
     }
   };
@@ -908,6 +1067,10 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
 
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key === "Escape" && !typing(e.target)) {
+      if (liveSession().kind !== "off") {
+        stopLive();
+        return;
+      }
       if (editorSession()) {
         revertEditor();
         return;
@@ -927,15 +1090,15 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
       }
       if (gesture.kind === "connect") {
         gesture = { kind: "idle" };
+        dropMotion();
         paintWetNow();
-        schedulePaper();
       }
       if (gesture.kind === "select" && gesture.dragging && gesture.origins) {
         restoreOrigins(gesture.origins);
         gesture = { kind: "idle" };
         moveGuides = [];
+        dropMotion();
         paintWetNow();
-        schedulePaper();
       }
       if (nodeIds.length > 0 || edgeId || o.getSelectedId()) {
         nodeIds = [];
@@ -945,6 +1108,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
         schedulePaper();
       }
     }
+    if (o.getReadOnly?.()) return;
     if (!typing(e.target) && !editorSession() && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const step = e.shiftKey ? 80 : 8;
       const nudge =
@@ -1008,6 +1172,12 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
 
   const stopConnect = subscribeConnect(() => schedulePaper());
 
+  const stopLiveSub = subscribeLive(() => {
+    motionStamp = "";
+    schedulePaper();
+    kickLive();
+  });
+
   const stopSel = subscribeDiagram(() => {
     const sel = diagramSelection();
     const same = sel.edge === edgeId && sel.nodes.length === nodeIds.length && sel.nodes.every((id, i) => id === nodeIds[i]);
@@ -1015,6 +1185,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     nodeIds = [...sel.nodes];
     edgeId = sel.edge;
     schedulePaper();
+    kickLive();
   });
 
   const stopDoc = subscribeDoc((change) => {
@@ -1033,6 +1204,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     if (change === "viewport") queuePaper("view");
     else if (change !== "append") schedulePaper();
     if (change === "viewport" && (gesture.kind === "draw" || gesture.kind === "select" || gesture.kind === "connect")) paintWetNow();
+    if (change !== "viewport") kickLive();
   });
 
   let wheelTimer = 0;
@@ -1110,6 +1282,7 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   resize();
+  kickLive();
 
   const zoomAround = (zoom: number): void => {
     setViewport(zoomAt(getScene().viewport, screenPt(cssW / 2, cssH / 2), zoom));
@@ -1119,14 +1292,18 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
     dispose: () => {
       stopDoc();
       stopSel();
+      stopLiveSub();
       stopConnect();
       stopPlaced();
+      stopLive();
+      if (liveFrame) cancelAnimationFrame(liveFrame);
       cancelConnect();
       setDiagramSelection([], null);
       setDiagramChrome({ dragging: false, marquee: false, connecting: false });
       window.clearTimeout(settleTimer);
       window.clearTimeout(wheelTimer);
       cancelWet();
+      if (motionFrame) cancelAnimationFrame(motionFrame);
       setInteracting(false);
       ro.disconnect();
       host.removeEventListener("touchstart", blockNativeTouch);

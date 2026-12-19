@@ -2,35 +2,23 @@ import { useEffect, useState, type ReactNode } from "react";
 import { subscribeAuth, syncSession } from "../auth";
 import { apiBase } from "../api";
 import { captureLandingParams } from "../analytics";
-import { AuthModal } from "./AuthModal";
 
-/** `vite dev` opens the canvas without Google sign-in. Production builds still require it. */
-function devBypass(): boolean {
-  return import.meta.env.DEV;
-}
-
+/** Local canvases open signed out. Sign-in is only required to upgrade. */
 export function AuthGate({ children }: { children: ReactNode }) {
-  const [ready, setReady] = useState(devBypass);
-  const [open, setOpen] = useState(devBypass);
-  const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     captureLandingParams();
-    if (devBypass()) return;
     return subscribeAuth((user) => {
       if (!user) {
-        setOpen(false);
         setReady(true);
         return;
       }
       const run = async (): Promise<void> => {
         try {
           if (apiBase()) await syncSession(user);
-          setOpen(true);
-          setError("");
-        } catch (err) {
-          setOpen(false);
-          setError(err instanceof Error ? err.message : "Could not open your account.");
+        } catch {
+          /* the dashboard still opens; upgrade can retry the session */
         } finally {
           setReady(true);
         }
@@ -56,6 +44,5 @@ export function AuthGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!open) return <AuthModal error={error} />;
   return children;
 }

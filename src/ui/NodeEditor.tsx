@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { toScreen, worldPt } from "../canvas/coords";
 import { getScene, subscribeDoc } from "../canvas/doc";
 import {
@@ -38,6 +38,59 @@ export function NodeEditor() {
   const titleRef = useRef<HTMLInputElement>(null);
   const detailRef = useRef<HTMLInputElement>(null);
   const labelRef = useRef<HTMLInputElement>(null);
+  const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
+
+  const canvasWet = (): HTMLCanvasElement | null => {
+    const host = document.querySelector("[data-canvas]");
+    const canvases = host?.querySelectorAll("canvas");
+    return canvases && canvases.length > 0 ? canvases[canvases.length - 1]! : null;
+  };
+
+  const sendCanvas = (
+    type: string,
+    point: { clientX: number; clientY: number; pointerId: number; pointerType: string },
+    buttons: number,
+  ): void => {
+    const wet = canvasWet();
+    if (!wet) return;
+    wet.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: point.clientX,
+        clientY: point.clientY,
+        pointerId: point.pointerId,
+        pointerType: point.pointerType,
+        button: 0,
+        buttons,
+      }),
+    );
+  };
+
+  const onEditorDown = (event: ReactPointerEvent<HTMLFormElement>): void => {
+    if (session?.kind !== "node" || event.button !== 0) return;
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const onEditorMove = (event: ReactPointerEvent<HTMLFormElement>): void => {
+    const g = drag.current;
+    if (!g || g.id !== event.pointerId) return;
+    if (!g.moved && Math.hypot(event.clientX - g.x, event.clientY - g.y) < 4) return;
+    if (!g.moved) {
+      g.moved = true;
+      commitEditor();
+      sendCanvas("pointerdown", { clientX: g.x, clientY: g.y, pointerId: event.pointerId, pointerType: event.pointerType }, 1);
+    }
+    sendCanvas("pointermove", event, 1);
+  };
+
+  const onEditorUp = (event: ReactPointerEvent<HTMLFormElement>): void => {
+    const g = drag.current;
+    if (!g || g.id !== event.pointerId) return;
+    drag.current = null;
+    if (g.moved) sendCanvas("pointerup", event, 0);
+  };
 
   const focusField = session?.kind === "node" ? session.field : "label";
   useLayoutEffect(() => {
@@ -53,10 +106,6 @@ export function NodeEditor() {
       const targetEl = event.target;
       if (targetEl instanceof Node && box.current?.contains(targetEl)) return;
       commitEditor();
-      if (targetEl instanceof HTMLCanvasElement) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
     };
     window.addEventListener("pointerdown", onDown, true);
     return () => window.removeEventListener("pointerdown", onDown, true);
@@ -116,6 +165,10 @@ export function NodeEditor() {
       role="dialog"
       aria-label="Edit node"
       onKeyDown={onKey}
+      onPointerDown={onEditorDown}
+      onPointerMove={onEditorMove}
+      onPointerUp={onEditorUp}
+      onPointerCancel={onEditorUp}
       onSubmit={(event) => event.preventDefault()}
     >
       <input

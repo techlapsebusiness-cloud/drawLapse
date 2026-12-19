@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, renameSync } from "node:fs";
+import { copyFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,9 +13,8 @@ if (!existsSync(index) || !existsSync(landing)) {
 }
 
 if (!existsSync(canvas)) {
-  renameSync(index, canvas);
+  copyFileSync(index, canvas);
 }
 
-copyFileSync(landing, index);
-copyFileSync(landing, resolve(dist, "404.html"));
-console.log("Firebase hosting layout: / → landing, /canvas → canvas.html");
+copyFileSync(index, resolve(dist, "404.html"));
+console.log("Firebase hosting layout: / → dashboard, /c → editor, /landing → landing");

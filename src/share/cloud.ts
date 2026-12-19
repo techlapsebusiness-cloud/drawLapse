@@ -77,6 +77,16 @@ export async function revokeShare(id: string): Promise<void> {
   await updateDoc(doc(db(), "shares", id), { revoked: true });
 }
 
+export async function revokeSharesForCanvas(ownerUid: string, canvasId: string): Promise<void> {
+  const rows = await listShares(ownerUid);
+  await Promise.all(rows.filter((row) => row.canvasId === canvasId).map((row) => revokeShare(row.id)));
+}
+
+export async function revokeAllShares(ownerUid: string): Promise<void> {
+  const rows = await listShares(ownerUid);
+  await Promise.all(rows.map((row) => revokeShare(row.id)));
+}
+
 export async function renameSharesForCanvas(ownerUid: string, canvasId: string, name: string): Promise<void> {
   const rows = await listShares(ownerUid);
   await Promise.all(rows.filter((row) => row.canvasId === canvasId).map((row) => updateDoc(doc(db(), "shares", row.id), { name })));
