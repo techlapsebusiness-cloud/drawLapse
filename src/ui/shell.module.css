@@ -754,6 +754,43 @@
   background: var(--line-2);
 }
 
+.diagramPicker {
+  position: absolute;
+  z-index: 6;
+  padding: 6px;
+  border: 1px solid var(--line-2);
+  background: var(--paper);
+}
+
+.iconGrid {
+  display: grid;
+  grid-template-columns: repeat(8, 32px);
+  gap: 4px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.iconCell {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.iconCell[aria-pressed="true"] {
+  border-color: var(--ink);
+}
+
+.iconNone {
+  font: 500 8px/1 var(--font-mono);
+  color: var(--muted);
+}
+
 .editor {
   position: absolute;
   z-index: 6;

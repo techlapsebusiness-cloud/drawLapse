@@ -12,6 +12,7 @@ import { Panel } from "./ui/Panel";
 import { PenPopovers } from "./ui/PenPopovers";
 import { Rail } from "./ui/Rail";
 import { stepSize } from "./ui/settings";
+import { toggleConnector } from "./ui/connectorKey";
 import { RAIL_GROUPS } from "./ui/shellConfig";
 import { useUI } from "./ui/store";
 import { TopBar } from "./ui/TopBar";
@@ -155,6 +156,7 @@ export default function App() {
       }
       const tool = TOOL_KEYS.get(key);
       if (tool) s.setTool(tool);
+      if (key === "l") toggleConnector();
     };
     window.addEventListener("keydown", onKey);
     return () => {

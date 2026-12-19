@@ -1,7 +1,7 @@
 import { getScene } from "./doc";
 import { setDiagramSelection, diagramSelection } from "./diagramSel";
-import { commit } from "./history";
-import type { Edge, EdgeStyle, Item, Node } from "./scene";
+import { commit, extendNudge } from "./history";
+import { KINDS, type Edge, type EdgeStyle, type Item, type Kind, type Node } from "./scene";
 
 const OFFSET = 24;
 
@@ -55,6 +55,24 @@ export function alignSelection(): void {
 }
 
 /**
+ * Moves every selected node by the same world delta.
+ * A held arrow (`repeat`) extends the previous nudge instead of adding an undo.
+ */
+export function nudgeSelection(dx: number, dy: number, repeat = false): void {
+  if (dx === 0 && dy === 0) return;
+  const entries = selectedNodes().map((node) => ({
+    id: node.id,
+    fromX: node.x,
+    fromY: node.y,
+    toX: node.x + dx,
+    toY: node.y + dy,
+  }));
+  if (entries.length === 0) return;
+  if (repeat && extendNudge(entries)) return;
+  commit({ kind: "move", entries, nudge: true });
+}
+
+/**
  * Removes the selection. A node takes every connector attached to it.
  * The node and those connectors are one undo entry.
  */
@@ -77,6 +95,39 @@ export function setEdgeStyle(style: EdgeStyle): void {
   const item = id ? getScene().items.find((entry) => entry.id === id) : undefined;
   if (item?.type !== "edge" || item.style === style) return;
   commit({ kind: "style", id: item.id, from: item.style, to: style });
+}
+
+function selectedNode(): Node | null {
+  const nodes = selectedNodes();
+  return nodes.length === 1 ? nodes[0]! : null;
+}
+
+/** Sets the selected node's icon. Null draws no icon. One undo entry. */
+export function setNodeIcon(icon: string | null): void {
+  const node = selectedNode();
+  if (!node || node.icon === icon) return;
+  commit({
+    kind: "look",
+    id: node.id,
+    fromKind: node.kind,
+    fromIcon: node.icon,
+    toKind: node.kind,
+    toIcon: icon,
+  });
+}
+
+/** Sets the selected node's kind. The icon stays. One undo entry. */
+export function setNodeKind(kind: Kind): void {
+  const node = selectedNode();
+  if (!node || node.kind === kind || !KINDS.includes(kind)) return;
+  commit({
+    kind: "look",
+    id: node.id,
+    fromKind: node.kind,
+    fromIcon: node.icon,
+    toKind: kind,
+    toIcon: node.icon,
+  });
 }
 
 export function selectedEdge(): Edge | null {

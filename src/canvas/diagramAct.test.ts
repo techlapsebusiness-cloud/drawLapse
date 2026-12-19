@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { alignSelection, deleteSelection, duplicateSelection, setEdgeStyle } from "./diagramAct.ts";
+import { alignSelection, deleteSelection, duplicateSelection, nudgeSelection, setEdgeStyle, setNodeIcon, setNodeKind } from "./diagramAct.ts";
 import { diagramSelection, setDiagramSelection } from "./diagramSel.ts";
 import { getScene, loadDoc } from "./doc.ts";
 import { clearHistory, undo } from "./history.ts";
@@ -65,6 +65,80 @@ test("deleting a node removes its connectors in the same undo", () => {
     getScene().items.map((item) => item.id),
     ["a", "b", "e"],
   );
+});
+
+test("deleting a box with three wires is one undo", () => {
+  reset([
+    node("hub", 0, 0),
+    node("a", 200, 0),
+    node("b", 200, 40),
+    node("c", 200, 80),
+    edge("e1", "hub", "a"),
+    edge("e2", "hub", "b"),
+    edge("e3", "hub", "c"),
+  ]);
+  setDiagramSelection(["hub"], null);
+  deleteSelection();
+  assert.deepEqual(
+    getScene().items.map((item) => item.id),
+    ["a", "b", "c"],
+  );
+  undo();
+  assert.deepEqual(
+    getScene().items.map((item) => item.id),
+    ["hub", "a", "b", "c", "e1", "e2", "e3"],
+  );
+});
+
+test("icon none then Kafka is one undo each, and kind keeps the icon", () => {
+  reset([node("a", 0, 0)]);
+  setDiagramSelection(["a"], null);
+  setNodeIcon(null);
+  setNodeIcon("kafka");
+  let item = getScene().items.find((entry) => entry.id === "a");
+  assert.equal(item?.type === "node" && item.icon, "kafka");
+  setNodeKind("data");
+  item = getScene().items.find((entry) => entry.id === "a");
+  assert.equal(item?.type === "node" && item.kind, "data");
+  assert.equal(item?.type === "node" && item.icon, "kafka");
+  undo();
+  item = getScene().items.find((entry) => entry.id === "a");
+  assert.equal(item?.type === "node" && item.kind, "basic");
+  undo();
+  item = getScene().items.find((entry) => entry.id === "a");
+  assert.equal(item?.type === "node" && item.icon, null);
+});
+
+test("nudge moves the selection by the given delta in one undo", () => {
+  reset([node("a", 40, 40), node("b", 80, 40)]);
+  setDiagramSelection(["a", "b"], null);
+  nudgeSelection(8, 0);
+  assert.deepEqual(
+    getScene().items.flatMap((item) => (item.type === "node" ? [item.x, item.y] : [])),
+    [48, 40, 88, 40],
+  );
+  nudgeSelection(0, 80);
+  const moved = getScene().items.find((item) => item.id === "a");
+  assert.equal(moved?.type === "node" && moved.y, 120);
+  undo();
+  undo();
+  const back = getScene().items.find((item) => item.id === "a");
+  assert.equal(back?.type === "node" && back.x, 40);
+  assert.equal(back?.type === "node" && back.y, 40);
+});
+
+test("a held arrow is one undo", () => {
+  reset([node("a", 40, 40)]);
+  setDiagramSelection(["a"], null);
+  nudgeSelection(8, 0);
+  nudgeSelection(8, 0, true);
+  nudgeSelection(8, 0, true);
+  const moved = getScene().items.find((item) => item.id === "a");
+  assert.equal(moved?.type === "node" && moved.x, 64);
+  undo();
+  const back = getScene().items.find((item) => item.id === "a");
+  assert.equal(back?.type === "node" && back.x, 40);
+  assert.equal(undo(), false);
 });
 
 test("a connector style change is one undo", () => {

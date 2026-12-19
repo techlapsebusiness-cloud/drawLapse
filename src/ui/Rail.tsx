@@ -1,7 +1,7 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { KIND_LABEL, KIND_ORDER, chipCount } from "../canvas/catalog";
-import { armConnect, cancelConnect, connectPhase, startConnect, subscribeConnect } from "../canvas/connectMode";
-import { diagramSelection } from "../canvas/diagramSel";
+import { connectPhase, subscribeConnect } from "../canvas/connectMode";
+import { toggleConnector } from "./connectorKey";
 import { Icon } from "./Icon";
 import { STYLE_LABEL, STYLE_PREVIEW_PX, THEME_INK } from "./settings";
 import { RAIL_GROUPS } from "./shellConfig";
@@ -97,16 +97,7 @@ export function Rail() {
         aria-label="Connector (L)"
         title="Connector (L)"
         aria-pressed={linking !== null}
-        onClick={() => {
-          setTool("select");
-          if (connectPhase()) {
-            cancelConnect();
-            return;
-          }
-          const sel = diagramSelection();
-          if (sel.nodes.length === 1 && !sel.edge) startConnect(sel.nodes[0]!);
-          else armConnect();
-        }}
+        onClick={() => toggleConnector()}
       >
         <Icon name="arrow" />
       </button>

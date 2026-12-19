@@ -8,7 +8,8 @@ import { editorSession, openEditor, openLabelEditor, subscribeEditor } from "../
 import { pathMidpoint, routeNodes } from "../canvas/route";
 import { NODE_H, NODE_W, type EdgeStyle, type Node } from "../canvas/scene";
 import { Icon } from "./Icon";
-import { setToolbarEl } from "./floatGuard";
+import { DiagramPicker } from "./DiagramPicker";
+import { isPickerOpen, setPickerOpen, subscribePicker, setToolbarEl } from "./floatGuard";
 import styles from "./shell.module.css";
 
 const GAP = 8;
@@ -39,6 +40,7 @@ export function DiagramBar() {
   useSyncExternalStore(subscribeDoc, () => getScene().updatedAt);
   const bar = useRef<HTMLDivElement>(null);
   const [nudge, setNudge] = useState({ x: 0, y: 0 });
+  const [picker, setPicker] = useState<"icon" | "kind" | null>(null);
 
   useLayoutEffect(() => {
     setToolbarEl(bar.current);
@@ -46,6 +48,20 @@ export function DiagramBar() {
   });
 
   const hidden = editing || chrome.dragging || chrome.marquee || chrome.connecting;
+  useLayoutEffect(() => {
+    if (hidden || selection.nodes.length !== 1 || selection.edge) {
+      setPicker(null);
+      setPickerOpen(false);
+    }
+  }, [hidden, selection.edge, selection.nodes.length]);
+  useLayoutEffect(() => {
+    setPickerOpen(picker !== null);
+  }, [picker]);
+  useLayoutEffect(() => {
+    return subscribePicker(() => {
+      if (!isPickerOpen()) setPicker(null);
+    });
+  }, []);
   const nodes = selection.nodes.flatMap((id) => {
     const item = items.find((entry) => entry.id === id);
     return item?.type === "node" ? [item] : [];
@@ -92,6 +108,7 @@ export function DiagramBar() {
   const node = nodes[0];
 
   return (
+    <>
     <div
       ref={bar}
       className={styles.diagramBar}
@@ -105,10 +122,22 @@ export function DiagramBar() {
           <button type="button" className={styles.btn} aria-label="Rename" onClick={() => openEditor(node.id, "title")}>
             <Icon name="text" />
           </button>
-          <button type="button" className={styles.btn} aria-label="Icon" disabled>
+          <button
+            type="button"
+            className={styles.btn}
+            aria-label="Icon"
+            aria-pressed={picker === "icon"}
+            onClick={() => setPicker((open) => (open === "icon" ? null : "icon"))}
+          >
             <Icon name="image" />
           </button>
-          <button type="button" className={styles.btn} aria-label="Kind" disabled>
+          <button
+            type="button"
+            className={styles.btn}
+            aria-label="Kind"
+            aria-pressed={picker === "kind"}
+            onClick={() => setPicker((open) => (open === "kind" ? null : "kind"))}
+          >
             <Icon name="component" />
           </button>
           <span className={styles.diagramRule} />
@@ -167,5 +196,7 @@ export function DiagramBar() {
         </>
       )}
     </div>
+    {picker && node && kind === "node" ? <DiagramPicker which={picker} node={node} /> : null}
+    </>
   );
 }

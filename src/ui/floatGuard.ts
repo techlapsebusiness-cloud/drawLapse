@@ -26,6 +26,10 @@ export function setPickerOpen(open: boolean): void {
   for (const listener of listeners) listener();
 }
 
+export function closePicker(): void {
+  setPickerOpen(false);
+}
+
 export function subscribePicker(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

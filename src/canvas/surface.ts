@@ -9,6 +9,7 @@ import { discardsTouchGesture, singleTouch, type PalmView } from "./palm";
 import { chipPalette } from "./chip";
 import { applyView, clearCanvas, drawConnectOutline, drawGuides, drawItem, drawMarquee, drawPorts, drawRoute, paintPaper, paintRegion, paintWet, strokeBox, type Pen } from "./render";
 import { cancelConnect, connectPhase, subscribeConnect, takeConnectTap } from "./connectMode";
+import { deleteSelection, nudgeSelection } from "./diagramAct";
 import { diagramSelection, setDiagramChrome, setDiagramSelection, subscribeDiagram } from "./diagramSel";
 import { commitEditor, editorSession, openEditor, openLabelEditor, revertEditor } from "./editor";
 import { placeChip, subscribePlaced } from "./place";
@@ -18,7 +19,7 @@ import { movedPast, nodesTouching, rectBetween, selectionAfterClick, selectionAf
 import { isDoubleTap, recordTap, type LastTap } from "./tap";
 import { strokePt, type Edge, type Item, type Node, type Stroke, type StrokePt, type StrokeStyle } from "./scene";
 import { readAltitude } from "./tilt";
-import { guardPointerDown } from "../ui/floatGuard";
+import { closePicker, guardPointerDown, isPickerOpen } from "../ui/floatGuard";
 
 export type CanvasTool = "select" | "pan" | "pencil" | "eraser";
 
@@ -920,6 +921,10 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
         schedulePaper();
         return;
       }
+      if (isPickerOpen()) {
+        closePicker();
+        return;
+      }
       if (gesture.kind === "connect") {
         gesture = { kind: "idle" };
         paintWetNow();
@@ -938,6 +943,45 @@ export function bindCanvas(o: CanvasOptions): CanvasHandle {
         publishSel();
         o.onSelect(null);
         schedulePaper();
+      }
+    }
+    if (!typing(e.target) && !editorSession() && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const step = e.shiftKey ? 80 : 8;
+      const nudge =
+        e.key === "ArrowLeft" ? [-step, 0] : e.key === "ArrowRight" ? [step, 0] : e.key === "ArrowUp" ? [0, -step] : e.key === "ArrowDown" ? [0, step] : null;
+      if (nudge && nodeIds.length > 0) {
+        e.preventDefault();
+        nudgeSelection(nudge[0]!, nudge[1]!, e.repeat);
+        return;
+      }
+      if ((e.key === "Delete" || e.key === "Backspace") && !e.repeat) {
+        const strokeId = o.getSelectedId();
+        const stroke = strokeId ? getScene().items.find((entry) => entry.id === strokeId) : undefined;
+        if (nodeIds.length > 0 || edgeId) {
+          e.preventDefault();
+          deleteSelection();
+          return;
+        }
+        if (stroke?.type === "stroke") {
+          e.preventDefault();
+          const index = getScene().items.indexOf(stroke);
+          commit({ kind: "remove", entries: [{ item: stroke, index }] });
+          o.onRemoved([stroke.id]);
+          o.onSelect(null);
+          return;
+        }
+      }
+      if (e.key === "Enter" && !e.repeat) {
+        if (nodeIds.length === 1 && !edgeId) {
+          e.preventDefault();
+          openEditor(nodeIds[0]!, "title");
+          return;
+        }
+        if (edgeId && nodeIds.length === 0) {
+          e.preventDefault();
+          openLabelEditor(edgeId);
+          return;
+        }
       }
     }
     if (e.code !== "Space" || typing(e.target)) return;
